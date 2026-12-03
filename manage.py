@@ -169,22 +169,62 @@ async def main(argv: list[str]) -> int:
     return 0
 
 
-async def check_telegram() -> int:
+PROXY_CANDIDATES = ("http://127.0.0.1:10808", "socks5://127.0.0.1:10808", "http://127.0.0.1:10809",
+                    "socks5://127.0.0.1:10809", "http://127.0.0.1:2080", "socks5://127.0.0.1:2080",
+                    "http://127.0.0.1:1080", "socks5://127.0.0.1:1080", "http://127.0.0.1:7890")
+
+
+def _port_open(url: str) -> bool:
+    import socket
+    host, port = url.rsplit("//", 1)[-1].rsplit(":", 1)
+    try:
+        with socket.create_connection((host, int(port)), timeout=1):
+            return True
+    except OSError:
+        return False
+
+
+async def _get_me(settings, proxy: str | None):
+    from dataclasses import replace
+
     from bot.runner import build_bot
+    bot = build_bot(replace(settings, telegram_proxy=proxy))
+    try:
+        return await asyncio.wait_for(bot.get_me(), timeout=25)
+    finally:
+        await bot.session.close()
+
+
+async def check_telegram() -> int:
+    """Reach Telegram with the configured proxy; if that proxy is closed, try the usual local proxy ports."""
     settings = load_settings(require_token=False)
     if not settings.bot_token:
         print("telegram: FAILED BOT_TOKEN is empty")
         return 3
-    bot = build_bot(settings)
+    tried = [settings.telegram_proxy]
     try:
-        me = await asyncio.wait_for(bot.get_me(), timeout=40)
+        me = await _get_me(settings, settings.telegram_proxy)
         print(f"telegram: ok @{me.username}")
         return 0
     except Exception as e:  # noqa: BLE001
-        print(f"telegram: FAILED {type(e).__name__}: {str(e)[:300]}")
-        return 3
-    finally:
-        await bot.session.close()
+        first = f"{type(e).__name__}: {str(e)[:300]}"
+        if "TelegramUnauthorized" in type(e).__name__ or "Unauthorized" in str(e):
+            print(f"telegram: FAILED the token was refused ({first})")
+            return 3
+    for cand in PROXY_CANDIDATES:
+        if cand in tried or not _port_open(cand):
+            continue
+        tried.append(cand)
+        try:
+            me = await _get_me(settings, cand)
+        except Exception:  # noqa: BLE001
+            continue
+        print(f"telegram: ok @{me.username} proxy={cand}")
+        return 0
+    print(f"telegram: FAILED {first}")
+    if len(tried) == 1:
+        print("telegram: no local proxy port is open (10808, 10809, 2080, 1080, 7890); is v2rayN running?")
+    return 3
 
 
 if __name__ == "__main__":

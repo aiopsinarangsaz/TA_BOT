@@ -250,7 +250,18 @@ if ($LASTEXITCODE -ne 0) {
     Fail "Telegram is not reachable."
 }
 $botName = ""
-foreach ($l in $out) { if ("$l" -match 'telegram: ok @(\S+)') { $botName = $Matches[1] } }
+$found = ""
+foreach ($l in $out) {
+    if ("$l" -match 'telegram: ok @(\S+)') { $botName = $Matches[1] }
+    if ("$l" -match 'proxy=(\S+)') { $found = $Matches[1] }
+}
+if ($found) {
+    $cfg = Read-EnvFile $envFile
+    if ($cfg["LLM_PROXY"] -eq $cfg["TELEGRAM_PROXY"]) { $cfg["LLM_PROXY"] = $found }
+    $cfg["TELEGRAM_PROXY"] = $found
+    Write-EnvFile $envFile $cfg
+    Ok "The proxy works at $found; saved it in .env"
+}
 $env:BOT_USERNAME = $botName
 
 # ---------------------------------------------------------------- 7. language model (optional)
