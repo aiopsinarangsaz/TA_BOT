@@ -30,7 +30,7 @@ class Inject(BaseMiddleware):
     async def load(self, tg: TgUser) -> User | None:
         async with self.app.sessionmaker() as s:
             me = (await s.execute(select(User).where(User.tg_id == tg.id))).scalar_one_or_none()
-            if me is None and tg.id in self.app.settings.admin_ids:
+            if me is None and (tg.id in self.app.settings.admin_ids or self._demo_operator(tg.id)):
                 me = await self._bootstrap_admin(s, tg)
             if me is None:
                 return None
@@ -41,6 +41,12 @@ class Inject(BaseMiddleware):
                 me.tg_username = tg.username or None
                 await s.commit()
             return me if me.active else None
+
+    def _demo_operator(self, tg_id: int) -> bool:
+        if not self.app.settings.demo_mode:
+            return False
+        from ..services import demo
+        return tg_id in demo.operators(self.app)
 
     async def _bootstrap_admin(self, s, tg: TgUser) -> User:
         """Telegram ids listed in ADMIN_IDS get an admin account on first contact."""

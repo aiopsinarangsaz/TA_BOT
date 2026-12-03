@@ -492,3 +492,38 @@ async def test_demo_command_is_off_outside_demo_mode(tg):
     await tg.send(ADMIN, "/start", name="Admin")
     await tg.send(ADMIN, "/demo")
     assert "حالت عادی" in tg.last(ADMIN)
+
+
+async def test_admin_of_main_database_gets_into_the_demo(tmp_path):
+    """The owner became admin through an invite link (not ADMIN_IDS); the demo must still know them."""
+    from bot.services import demo, users
+    main = App(Settings(database_url=f"sqlite+aiosqlite:///{tmp_path / 'academy.db'}", data_dir=tmp_path,
+                        scheduler_enabled=False), llm=FakeLLM())
+    await main.init()
+    try:
+        async with main.unit(None, "test") as u:
+            boss = await users.create_user(u, "Sina", ["admin"])
+            boss.tg_id = 5550001
+            await users.create_user(u, "Some Mentor", ["mentor"])
+    finally:
+        await main.close()
+    d = tmp_path / "demo"
+    d.mkdir()
+    app = App(Settings(database_url=f"sqlite+aiosqlite:///{d / 'academy.db'}", data_dir=d, scheduler_enabled=False,
+                       admin_ids=frozenset({999}), demo_mode=True), llm=FakeLLM())
+    await app.init()
+    try:
+        assert demo.admins_of_main_db(app) == [5550001]
+        demo.add_operators(app, demo.admins_of_main_db(app))
+        await demo.seed(app)
+        h = Harness(app, fresh_dispatcher(app))
+        await h.send(5550001, "/start", name="Sina")
+        assert "لینک دعوت" not in h.last(5550001)
+        await h.send(5550001, "/demo")
+        teacher = next(p for p in await demo.staff(app) if p.full_name == "استاد احمدی")
+        await h.press(5550001, f"dm:{teacher.id}")
+        assert "جای استاد احمدی" in h.last(5550001)
+        await h.send(5550001, "/demo")  # still allowed while acting as the teacher
+        assert any(b.startswith("dm:") for b in h.buttons(5550001))
+    finally:
+        await app.close()

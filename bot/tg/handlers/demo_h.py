@@ -7,6 +7,7 @@ from aiogram.types import CallbackQuery, Message
 from sqlalchemy import select
 
 from ...db.models import User
+from ...services import demo
 from ...services.catalog import roles_label
 from ...ui.fa import esc, utcnow
 from .. import screens
@@ -16,15 +17,16 @@ router = Router(name="demo")
 
 
 def _allowed(app, tg_id: int) -> bool:
-    return app.settings.demo_mode and tg_id in app.settings.admin_ids
+    return app.settings.demo_mode and tg_id in demo.operators(app)
 
 
 def _refusal(app, tg_id: int) -> str:
     if not app.settings.demo_mode:
         return ("ربات الان در حالت عادی اجرا شده، نه آزمایشی. ربات را ببندید و با "
                 "<code>start.ps1 -Demo</code> دوباره اجرا کنید.")
-    return (f"حالت آزمایشی روشن است، ولی شناسه تلگرام شما (<code>{tg_id}</code>) در ADMIN_IDS فایل .env نیست. "
-            "آن را به ADMIN_IDS اضافه کنید و ربات را دوباره اجرا کنید.")
+    return (f"حالت آزمایشی روشن است، ولی شناسه تلگرام شما (<code>{tg_id}</code>) در ADMIN_IDS فایل .env نیست "
+            "و در پایگاه داده اصلی هم مدیر نیستید. آن را به ADMIN_IDS اضافه کنید و ربات را دوباره اجرا کنید، "
+            "یا با لینک دعوت مدیر که start.ps1 نشان می‌دهد وارد شوید.")
 
 
 async def chooser(app, tg_id: int):
@@ -40,7 +42,9 @@ async def chooser(app, tg_id: int):
 
 
 @router.message(Command("demo"), F.chat.type == "private")
-async def cmd_demo(m: Message, app):
+async def cmd_demo(m: Message, app, me: User | None = None):
+    if app.settings.demo_mode and me is not None and "admin" in (me.roles or []):
+        demo.add_operators(app, [m.from_user.id])  # an admin who signed in with the invite link
     if not _allowed(app, m.from_user.id):
         await m.answer(_refusal(app, m.from_user.id))
         return

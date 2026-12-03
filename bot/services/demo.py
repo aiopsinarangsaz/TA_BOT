@@ -2,8 +2,11 @@
 of sessions with the incidents the bot is built for. Only for a separate demo database (DEMO_MODE=true)."""
 from __future__ import annotations
 
+import json
 import random
+import sqlite3
 from datetime import timedelta
+from pathlib import Path
 
 from sqlalchemy import select
 
@@ -175,3 +178,48 @@ async def seed(app) -> dict:
 async def staff(app) -> list[User]:
     async with app.read() as s:
         return list((await s.execute(select(User).where(User.active.is_(True)).order_by(User.id))).scalars())
+
+
+# People who may use /demo: ADMIN_IDS, plus admins copied from the main database, plus any admin who signs in here.
+def _operators_file(app) -> Path:
+    return Path(app.settings.data_dir) / "demo_admins.txt"
+
+
+def operators(app) -> set[int]:
+    ids = set(app.settings.admin_ids)
+    try:
+        ids |= {int(x) for x in _operators_file(app).read_text(encoding="utf-8").split() if x.lstrip("-").isdigit()}
+    except OSError:
+        pass
+    return ids
+
+
+def add_operators(app, ids) -> None:
+    new = operators(app) | {int(x) for x in ids}
+    path = _operators_file(app)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(str(x) for x in sorted(new - set(app.settings.admin_ids))) + "\n", encoding="utf-8")
+
+
+def admins_of_main_db(app) -> list[int]:
+    """Telegram ids of the admins in the real database next to the demo one (data/academy.db); read only."""
+    main = Path(app.settings.data_dir).parent / "academy.db"
+    if not main.is_file() or main.resolve() == (Path(app.settings.data_dir) / "academy.db").resolve():
+        return []
+    try:
+        con = sqlite3.connect(f"file:{main.as_posix()}?mode=ro", uri=True)
+        try:
+            rows = con.execute("select tg_id, roles from users where tg_id is not null and active = 1").fetchall()
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return []
+    out = []
+    for tg_id, roles in rows:
+        try:
+            rs = json.loads(roles) if isinstance(roles, str) else (roles or [])
+        except ValueError:
+            rs = []
+        if "admin" in rs:
+            out.append(int(tg_id))
+    return out

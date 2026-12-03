@@ -133,11 +133,15 @@ async def main(argv: list[str]) -> int:
             if not app.settings.demo_mode:
                 print("demo: refused; the demo academy goes only into a demo database (DEMO_MODE=true)")
                 return 2
+            from bot.services import demo
+            copied = demo.admins_of_main_db(app)
+            if copied:
+                demo.add_operators(app, copied)
+                print(f"demo: {len(copied)} admin(s) of the main database can use the demo too")
             async with app.read() as s:
                 if (await s.execute(select(Klass.id).limit(1))).first():
                     print("demo: ready (already filled)")
                     return 0
-            from bot.services import demo
             st = await demo.seed(app)
             print(f"demo: filled with {st['staff']} staff, {st['classes']} classes, {st['students']} students, "
                   f"{st['held']} held and {st['cancelled']} cancelled sessions")
@@ -157,7 +161,9 @@ async def main(argv: list[str]) -> int:
             async with app.unit(None, "manage") as u:
                 admins = [x for x in (await u.s.execute(select(User).where(User.active.is_(True)))).scalars()
                           if "admin" in (x.roles or [])]
-                if any(x.tg_id for x in admins) or app.settings.admin_ids:
+                # in the demo a fresh invite is always shown until an admin signs in, as a second way in
+                known = app.settings.admin_ids and not app.settings.demo_mode
+                if any(x.tg_id for x in admins) or known:
                     print("admin: ready")
                     return 0
                 user = admins[0] if admins else await users.create_user(u, "مدیر آکادمی", ["admin"])
