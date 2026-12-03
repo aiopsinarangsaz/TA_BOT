@@ -391,8 +391,9 @@ async def chats_screen(app):
     async with app.read() as s:
         chats = (await s.execute(select(Chat).where(Chat.status != "removed").order_by(Chat.purpose, Chat.title))).scalars().all()
         lines = ["🔗 <b>گروه‌ها و کانال‌ها</b>",
-                 "برای اتصال: ربات را به گروه اضافه کنید (در کانال، ادمین با اجازه ارسال). ربات در پیوی می‌پرسد "
-                 "این گروه برای چیست؛ یا داخل گروه /link بزنید.", cards.LINE]
+                 "دکمه «➕ ساخت یا افزودن گروه» یا «📢 … کانال» را بزنید: تلگرام می‌گذارد گروه/کانال تازه بسازید یا "
+                 "یکی را انتخاب کنید و ربات خودش با دسترسی لازم اضافه می‌شود. بعد ربات در پیوی می‌پرسد این گروه برای "
+                 "چیست (یا داخل گروه /link بزنید).", cards.LINE]
         rows: Rows = []
         for c in chats:
             extra = ""
@@ -412,6 +413,10 @@ async def chats_screen(app):
     if failed:
         lines.append(f"\n⚠️ {fa_num(failed)} پیام به گروه‌ها ناموفق بوده (معمولاً ربات از گروه حذف شده یا اجازه ارسال ندارد).")
     rows = rows[:30]
+    if app.bot_username:
+        rights = "post_messages+edit_messages+delete_messages+pin_messages+invite_users"
+        rows.append([("➕ ساخت یا افزودن گروه", f"url:https://t.me/{app.bot_username}?startgroup=link&admin=invite_users+pin_messages")])
+        rows.append([("📢 ساخت یا افزودن کانال", f"url:https://t.me/{app.bot_username}?startchannel=link&admin={rights}")])
     rows.append(screens.BACK_HOME)
     return "\n".join(lines), rows
 

@@ -16,13 +16,14 @@ from .app import App
 from .config import Settings
 from .scheduler import Scheduler
 from .tg import flows_ops, flows_people, wizard  # noqa: F401  (registers the flows)
-from .tg.handlers import admin_h, assistant_h, content_h, groups_h, main_h, reports_h
+from .tg.handlers import admin_h, assistant_h, content_h, demo_h, groups_h, main_h, reports_h
 from .tg.middleware import Inject
 
 log = logging.getLogger("runner")
 
 COMMANDS = [("menu", "منوی اصلی"), ("today", "برنامه امروز"), ("tasks", "کارهای منتظر من"),
             ("help", "راهنما"), ("cancel", "لغو فرم جاری")]
+DEMO_COMMANDS = [("demo", "حالت آزمایشی: جای چه کسی باشم")]
 
 
 def build_dispatcher(app: App) -> Dispatcher:
@@ -33,6 +34,7 @@ def build_dispatcher(app: App) -> Dispatcher:
     dp.include_router(wizard.router)
     dp.include_router(content_h.router)
     dp.include_router(admin_h.router)
+    dp.include_router(demo_h.router)
     dp.include_router(main_h.router)
     dp.include_router(reports_h.router)
     dp.include_router(assistant_h.router)
@@ -64,7 +66,8 @@ async def run(settings: Settings) -> None:
     app.bot_username = me.username or ""
     log.info("bot @%s started; llm=%s", app.bot_username, app.llm_ready)
     try:
-        await bot.set_my_commands([BotCommand(command=c, description=d) for c, d in COMMANDS],
+        cmds = COMMANDS + (DEMO_COMMANDS if settings.demo_mode else [])
+        await bot.set_my_commands([BotCommand(command=c, description=d) for c, d in cmds],
                                   scope=BotCommandScopeAllPrivateChats())
     except Exception:  # noqa: BLE001
         log.warning("could not set bot commands")

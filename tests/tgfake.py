@@ -195,8 +195,8 @@ def fresh_dispatcher(app):
     """Routers are module-level singletons; detach them so each test can build its own dispatcher."""
     from bot.runner import build_dispatcher
     from bot.tg import wizard
-    from bot.tg.handlers import admin_h, assistant_h, content_h, groups_h, main_h, reports_h
-    for r in (wizard.router, admin_h.router, assistant_h.router, content_h.router, groups_h.router, main_h.router,
-              reports_h.router):
+    from bot.tg.handlers import admin_h, assistant_h, content_h, demo_h, groups_h, main_h, reports_h
+    for r in (wizard.router, admin_h.router, assistant_h.router, content_h.router, demo_h.router, groups_h.router,
+              main_h.router, reports_h.router):
         r._parent_router = None
     return build_dispatcher(app)

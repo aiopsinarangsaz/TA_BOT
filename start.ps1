@@ -9,6 +9,7 @@
       -Update    git pull before starting
       -NoStart   prepare everything, do not start the bot
       -Test      also run the automated tests
+      -Demo      run on a separate demo academy (data\demo); real data is not touched. /demo switches roles
 
   If an old_bot folder (the previous bot's data folder) sits next to this script, its groups/channels and
   the Telegram ids of staff who used it are brought over.
@@ -17,13 +18,17 @@
   creates the database, checks the connection to Telegram and starts the bot.
   Later runs only check and start.
 #>
-param([switch]$Setup, [switch]$Update, [switch]$NoStart, [switch]$Test)
+param([switch]$Setup, [switch]$Update, [switch]$NoStart, [switch]$Test, [switch]$Demo)
 
 $ErrorActionPreference = "Continue"
 Set-Location -LiteralPath $PSScriptRoot
 try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { }
 $env:PYTHONUTF8 = "1"
 $env:PYTHONIOENCODING = "utf-8"
+if ($Demo) {
+    $env:DATA_DIR = Join-Path $PSScriptRoot "data\demo"
+    $env:DEMO_MODE = "1"
+}
 
 function Step([string]$text) { Write-Host ""; Write-Host "==> $text" -ForegroundColor Cyan }
 function Ok([string]$text) { Write-Host "    $text" -ForegroundColor Green }
@@ -233,7 +238,10 @@ if ($Test) {
 Step "Database"
 & $venvPy manage.py init
 if ($LASTEXITCODE -ne 0) { Fail "Could not create the database (see the message above)." }
-if (Test-Path -LiteralPath (Join-Path $PSScriptRoot "old_bot") -PathType Container) {
+if ($Demo) {
+    & $venvPy manage.py demo
+    if ($LASTEXITCODE -ne 0) { Fail "Could not fill the demo academy (see the message above)." }
+} elseif (Test-Path -LiteralPath (Join-Path $PSScriptRoot "old_bot") -PathType Container) {
     & $venvPy manage.py import-old old_bot
 }
 
@@ -304,6 +312,7 @@ if ($NoStart) { Ok "Ready. Start the bot with: powershell -ExecutionPolicy Bypas
 Step "Starting the bot"
 Warn "If the old bot is running with the same token, stop it first: only one program can read a bot's messages."
 Ok "Open Telegram, go to @$botName and send /start"
+if ($Demo) { Ok "Demo academy: send /demo to act as a teacher, mentor, head mentor or deputy" }
 Write-Host "    Keep this window open while the bot works. Ctrl+C stops it."
 Write-Host ""
 & $venvPy main.py

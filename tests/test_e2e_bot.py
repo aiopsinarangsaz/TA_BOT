@@ -451,3 +451,41 @@ async def test_old_bot_channel_and_staff_are_brought_over(tg, tmp_path):
     async with h.app.read() as s:
         ch = (await s.execute(select(Chat).where(Chat.tg_chat_id == -100777))).scalar_one()
         assert ch.purpose == "announcements" and ch.status == "linked"
+
+
+async def test_demo_academy_and_role_switching(tmp_path):
+    from bot.services import demo
+    s = Settings(database_url=f"sqlite+aiosqlite:///{tmp_path / 'demo.db'}", data_dir=tmp_path, scheduler_enabled=False,
+                 admin_ids=frozenset({ADMIN}), demo_mode=True)
+    app = App(s, llm=FakeLLM())
+    await app.init()
+    try:
+        st = await demo.seed(app)
+        assert st["classes"] == 8 and st["held"] > 20 and st["cancelled"] == 2
+        h = Harness(app, fresh_dispatcher(app))
+        await h.send(ADMIN, "/start", name="Sina")
+        await h.send(ADMIN, "/demo")
+        teacher = next(p for p in await demo.staff(app) if p.full_name == "استاد احمدی")
+        await h.press(ADMIN, f"dm:{teacher.id}")
+        assert "جای استاد احمدی" in h.last(ADMIN) and "مدرس" in h.last(ADMIN)
+        await h.press(ADMIN, "m:tasks")
+        assert "درخواست توضیح" in h.last(ADMIN) or any(b.startswith("ex:") for b in h.buttons(ADMIN))
+        # back to the admin account
+        await h.send(ADMIN, "/demo")
+        me = next(p for p in await demo.staff(app) if "admin" in (p.roles or []))
+        await h.press(ADMIN, f"dm:{me.id}")
+        assert "ad:cls" in h.buttons(ADMIN)
+        # the head mentor sees the disputed cancellation waiting for a decision
+        head = next(p for p in await demo.staff(app) if p.full_name == "رضا سرگروه")
+        await h.send(ADMIN, "/demo")
+        await h.press(ADMIN, f"dm:{head.id}")
+        await h.press(ADMIN, "m:tasks")
+        assert any(b.startswith("in:") for b in h.buttons(ADMIN)) or "پرونده" in h.last(ADMIN)
+    finally:
+        await app.close()
+
+
+async def test_demo_command_is_off_outside_demo_mode(tg):
+    await tg.send(ADMIN, "/start", name="Admin")
+    await tg.send(ADMIN, "/demo")
+    assert "فقط در حالت آزمایشی" in tg.last(ADMIN)

@@ -11,6 +11,7 @@
   python manage.py check-telegram                        reach Telegram with BOT_TOKEN (and TELEGRAM_PROXY) and print the bot name
   python manage.py admin-invite                          invite link for the first admin (only while no admin has signed in)
   python manage.py import-old <old bot data folder>      groups/channels and signed-in staff of the previous bot
+  python manage.py demo                                  fill a demo database (only with DEMO_MODE=true)
 """
 from __future__ import annotations
 
@@ -61,6 +62,7 @@ async def main(argv: list[str]) -> int:
     sub.add_parser("check-llm")
     sub.add_parser("check-telegram")
     sub.add_parser("admin-invite")
+    sub.add_parser("demo")
     a = sub.add_parser("import-old")
     a.add_argument("folder")
     args = p.parse_args(argv)
@@ -127,6 +129,18 @@ async def main(argv: list[str]) -> int:
                     print("notifications were queued; they are sent when the bot runs.")
             elif not args.apply:
                 print("(preview only; add --apply to write)")
+        elif args.cmd == "demo":
+            if not app.settings.demo_mode:
+                print("demo: refused; the demo academy goes only into a demo database (DEMO_MODE=true)")
+                return 2
+            async with app.read() as s:
+                if (await s.execute(select(Klass.id).limit(1))).first():
+                    print("demo: ready (already filled)")
+                    return 0
+            from bot.services import demo
+            st = await demo.seed(app)
+            print(f"demo: filled with {st['staff']} staff, {st['classes']} classes, {st['students']} students, "
+                  f"{st['held']} held and {st['cancelled']} cancelled sessions")
         elif args.cmd == "import-old":
             folder = Path(args.folder)
             state, teachers = legacy.read_folder(folder)

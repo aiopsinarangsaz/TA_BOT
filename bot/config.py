@@ -67,6 +67,7 @@ class Settings:
     content_reminders: bool = True
     content_lock_hours: int = 24
     scheduler_enabled: bool = True
+    demo_mode: bool = False
     extra: dict = field(default_factory=dict)
 
     @property
@@ -157,4 +158,5 @@ def load_settings(require_token: bool = True) -> Settings:
         content_reminders=_bool("CONTENT_REMINDERS", True),
         content_lock_hours=_int("SESSION_LOCK_HOURS", 24),
         scheduler_enabled=_bool("SCHEDULER_ENABLED", True),
+        demo_mode=_bool("DEMO_MODE", False),
     )
