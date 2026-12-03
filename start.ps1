@@ -209,10 +209,10 @@ $mark = Join-Path $PSScriptRoot ".venv\requirements.sha256"
 $prev = ""
 if (Test-Path -LiteralPath $mark) { $prev = (Get-Content -LiteralPath $mark -Raw).Trim() }
 if ($prev -ne $reqHash) {
-    & $venvPy -m pip install --disable-pip-version-check -q -r requirements.txt
+    & $venvPy -m pip install --disable-pip-version-check --timeout 60 -r requirements.txt
     if ($LASTEXITCODE -ne 0 -and $cfg["TELEGRAM_PROXY"] -like "http*") {
         Warn "Trying again through the proxy $($cfg['TELEGRAM_PROXY'])"
-        & $venvPy -m pip install --disable-pip-version-check -q --proxy $cfg["TELEGRAM_PROXY"] -r requirements.txt
+        & $venvPy -m pip install --disable-pip-version-check --timeout 60 --proxy $cfg["TELEGRAM_PROXY"] -r requirements.txt
     }
     if ($LASTEXITCODE -ne 0) { Fail "Installing packages failed (see the message above)." }
     Set-Content -LiteralPath $mark -Value $reqHash -Encoding ASCII
