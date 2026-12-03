@@ -221,6 +221,13 @@ async def check_telegram() -> int:
             continue
         print(f"telegram: ok @{me.username} proxy={cand}")
         return 0
+    if settings.telegram_proxy:  # a system-wide VPN needs no proxy at all
+        try:
+            me = await _get_me(settings, None)
+            print(f"telegram: ok @{me.username} proxy=none")
+            return 0
+        except Exception:  # noqa: BLE001
+            pass
     print(f"telegram: FAILED {first}")
     if len(tried) == 1:
         print("telegram: no local proxy port is open (10808, 10809, 2080, 1080, 7890); is v2rayN running?")

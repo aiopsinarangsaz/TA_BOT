@@ -257,10 +257,12 @@ foreach ($l in $out) {
 }
 if ($found) {
     $cfg = Read-EnvFile $envFile
-    if ($cfg["LLM_PROXY"] -eq $cfg["TELEGRAM_PROXY"]) { $cfg["LLM_PROXY"] = $found }
-    $cfg["TELEGRAM_PROXY"] = $found
+    $value = $found
+    if ($found -eq "none") { $value = "" }
+    if ($cfg["LLM_PROXY"] -eq $cfg["TELEGRAM_PROXY"]) { $cfg["LLM_PROXY"] = $value }
+    $cfg["TELEGRAM_PROXY"] = $value
     Write-EnvFile $envFile $cfg
-    Ok "The proxy works at $found; saved it in .env"
+    if ($value) { Ok "The proxy works at $value; saved it in .env" } else { Ok "Telegram works without a proxy (VPN); saved that in .env" }
 }
 $env:BOT_USERNAME = $botName
 
