@@ -59,3 +59,8 @@ async def show(call: CallbackQuery, text: str, markup=None) -> None:
         if "message is not modified" in str(e):
             return
         await call.message.answer(text, reply_markup=markup)
+
+
+def not_command(m) -> bool:
+    """Filter for form steps: a /command typed in the middle of a form goes to its own handler instead."""
+    return not (getattr(m, "text", None) or "").startswith("/")

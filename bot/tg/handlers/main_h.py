@@ -145,7 +145,8 @@ async def cmd_help(m: Message, me: User | None):
 
 
 @router.message(Command("today"), F.chat.type == "private")
-async def cmd_today(m: Message, app, me: User | None):
+async def cmd_today(m: Message, state: FSMContext, app, me: User | None):
+    await state.clear()
     if me is None:
         await m.answer(NOT_MEMBER, reply_markup=contact_kb())
         return
@@ -153,7 +154,8 @@ async def cmd_today(m: Message, app, me: User | None):
 
 
 @router.message(Command("tasks"), F.chat.type == "private")
-async def cmd_tasks(m: Message, app, me: User | None):
+async def cmd_tasks(m: Message, state: FSMContext, app, me: User | None):
+    await state.clear()
     if me is None:
         await m.answer(NOT_MEMBER, reply_markup=contact_kb())
         return
@@ -554,6 +556,47 @@ async def cb_resolve(call: CallbackQuery, state: FSMContext, app, me: User | Non
         await safe_answer(call)
         return
     await open_flow(app, me, bot, state, "resolve", {"inc": inc_id, "val": val}, call)
+
+
+@router.callback_query(F.data.startswith("rv:"))
+async def cb_reask(call: CallbackQuery, app, me: User | None):
+    """rv:<incident> shows whom to ask again; rv:<incident>:<user id|all> asks them privately."""
+    if not await _need(call, me):
+        return
+    p = call.data.split(":")
+    try:
+        inc_id = int(p[1])
+    except (ValueError, IndexError):
+        await safe_answer(call)
+        return
+    if len(p) == 2:
+        await safe_answer(call)
+        await present(call, *await screens.reask_screen(app, me, inc_id))
+        return
+    if not access.can(me, "incident.resolve"):
+        await safe_answer(call, "دسترسی ندارید.", alert=True)
+        return
+    async with app.unit(me.id, "bot") as u:
+        inc = await u.s.get(Incident, inc_id)
+        if inc is None or (inc.class_id and not await access.can_see_class(u.s, me, inc.class_id)):
+            await safe_answer(call, "پرونده پیدا نشد.", alert=True)
+            return
+        sess = await u.s.get(Session, inc.session_id) if inc.session_id else None
+        k = await u.s.get(Klass, inc.class_id) if inc.class_id else None
+        if sess is None or k is None:
+            await safe_answer(call, "این پرونده جلسه مشخصی ندارد.", alert=True)
+            return
+        parties = await verification.parties_of(u.s, k, sess)
+        ids = [x.id for x, _ in parties] if p[2] == "all" else [int(p[2])] if p[2].isdigit() else []
+        asked = await verification.reask(u, inc, ids)
+        names = [x.full_name for x, _ in parties if x.id in {v.verifier_id for v in asked}]
+    if not asked:
+        await safe_answer(call, "از این نفر قبلاً پرسیده شده و هنوز جواب نداده.", alert=True)
+        return
+    await safe_answer(call, "پرسیده شد")
+    text, rows = await screens.reask_screen(app, me, inc_id)
+    await present(call, f"✅ سؤال محرمانه برای {esc('، '.join(names))} فرستاده شد. جوابشان در همین پرونده می‌آید.\n\n"
+                  + text, rows)
 
 
 # ------------------------------------------------------------------ staff messages

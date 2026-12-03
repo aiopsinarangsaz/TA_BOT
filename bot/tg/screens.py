@@ -581,8 +581,38 @@ async def incident_screen(app, me: User, inc_id: int) -> Screen:
         for r in resolve_buttons(inc.id)[:2]:
             rows.append(r)
         rows.append([("📝 درخواست توضیح", f"f:askexp:n={inc.id}"), ("⚪️ بستن بدون نتیجه", f"rs:{inc.id}:dismiss")])
+    if access.can(me, "incident.resolve") and sess is not None:
+        rows.append([("🔁 دوباره بپرس (محرمانه)", f"rv:{inc.id}")])
     rows.append(BACK_HOME)
     return "\n".join(lines), rows
+
+
+async def reask_screen(app, me: User, inc_id: int) -> Screen:
+    """Pick who is asked again about a case; nobody sees the others' answers."""
+    from ..services.verification import parties_of
+    async with app.read() as s:
+        inc = await s.get(Incident, inc_id)
+        if inc is None or not inc.session_id or not access.can(me, "incident.resolve"):
+            return "⛔️ این کار در دسترسی شما نیست.", [BACK_HOME]
+        if inc.class_id and not await access.can_see_class(s, me, inc.class_id):
+            return "⛔️ دسترسی ندارید.", [BACK_HOME]
+        sess = await s.get(Session, inc.session_id)
+        k = await s.get(Klass, inc.class_id)
+        parties = await parties_of(s, k, sess)
+        pending = {v.verifier_id for v in (await s.execute(select(Verification).where(
+            Verification.incident_id == inc.id, Verification.status == "pending"))).scalars()}
+    text = (f"🔁 <b>دوباره بپرس</b>\n{cards.incident_head(inc)}\n{cards.class_title(k)}\n"
+            f"🗓 {cards.session_label(sess, with_status=True)}\n\n"
+            "از چه کسی بپرسم این جلسه واقعاً چرا برگزار نشد؟\n"
+            "سؤال برای هر نفر جداگانه می‌رود و هیچ‌کس جواب بقیه را نمی‌بیند. جواب‌ها در همین پرونده جمع می‌شوند.")
+    rows: Rows = []
+    for p, role in parties:
+        label = f"{ROLE_LABEL.get(role, role)}: {p.full_name}"
+        rows.append([(f"⏳ {label} (منتظر جواب)" if p.id in pending else f"❓ {label}", f"rv:{inc.id}:{p.id}")])
+    if len([p for p, _ in parties if p.id not in pending]) > 1:
+        rows.append([("👥 از همه بپرس", f"rv:{inc.id}:all")])
+    rows.append([("⬅️ برگشت به پرونده", f"in:{inc.id}"), *BACK_HOME])
+    return text, rows
 
 
 def event_line(ev: Event, names: dict[int, str], notif: dict | None = None) -> str:
@@ -681,3 +711,29 @@ def render_ai(a: dict) -> str:
             out.append(f"<b>{title}</b>")
             out += [f"• {esc(x)}" for x in a[key]]
     return "\n".join(out)
+
+
+async def cancellations_to_check(app, me: User, class_id: int | None = None, limit: int = 8) -> Screen:
+    """Recent cancellations a manager may want to check again (the assistant's «verify a cancellation»)."""
+    async with app.read() as s:
+        ids = await access.visible_class_ids(s, me)
+        q = select(Incident).where(Incident.kind.in_(("cancellation", "not_reported")))
+        if class_id is not None:
+            q = q.where(Incident.class_id == class_id)
+        if ids is not None:
+            q = q.where(Incident.class_id.in_(ids or [-1]))
+        incs = list((await s.execute(q.order_by(Incident.created_at.desc()).limit(limit))).scalars())
+    if len(incs) == 1:
+        text, rows = await incident_screen(app, me, incs[0].id)
+        return ("این جلسه لغو شده است. با «🔁 دوباره بپرس» از منتور، مدرس یا سرگروه جداگانه و محرمانه "
+                "می‌پرسم که چه شد.\n\n" + text), rows
+    if not incs:
+        return "لغوی برای بررسی پیدا نکردم.", [BACK_HOME]
+    rows: Rows = [[(f"{STATUS_ICON.get(i.status, '•')} {i.title}"[:60], f"in:{i.id}")] for i in incs]
+    rows.append(BACK_HOME)
+    return ("🔎 <b>کدام لغو را بررسی کنم؟</b>\nروی هر مورد بزنید. در صفحه پرونده، «🔁 دوباره بپرس» سؤال را "
+            "محرمانه برای منتور، مدرس یا سرگروه می‌فرستد."), rows
+
+
+STATUS_ICON = {"open": "🟡", "verifying": "⏳", "confirmed": "🤝", "disputed": "⚠️", "unverified": "❔",
+               "resolved": "✔️", "dismissed": "⚪️"}

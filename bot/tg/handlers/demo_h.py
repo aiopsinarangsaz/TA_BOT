@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from aiogram import F, Router
 from aiogram.filters import Command
+from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 from sqlalchemy import select
 
@@ -42,7 +43,8 @@ async def chooser(app, tg_id: int):
 
 
 @router.message(Command("demo"), F.chat.type == "private")
-async def cmd_demo(m: Message, app, me: User | None = None):
+async def cmd_demo(m: Message, state: FSMContext, app, me: User | None = None):
+    await state.clear()
     if app.settings.demo_mode and me is not None and "admin" in (me.roles or []):
         demo.add_operators(app, [m.from_user.id])  # an admin who signed in with the invite link
     if not _allowed(app, m.from_user.id):

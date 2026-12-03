@@ -34,9 +34,12 @@ def answer_buttons(vid: int) -> list[list[tuple[str, str]]]:
     ]
 
 
-def question_text(inc: Incident, k: Klass, sess: Session) -> str:
+def question_text(inc: Incident, k: Klass, sess: Session, again: bool = False) -> str:
     intro = ("برای این جلسه «عدم برگزاری» ثبت شده است." if inc.kind == "cancellation"
              else "برای این جلسه هیچ گزارشی ثبت نشده است.")
+    if again:
+        intro += ("\nمدیریت خواسته دوباره بررسی شود. اگر لازم است، اول از خود دانشجو یا مدرس بپرسید و بعد "
+                  "جواب بدهید.")
     return (f"🔎 <b>صحت‌سنجی محرمانه</b> (پرونده #{fa_num(inc.id)})\n{cards.class_title(k)}\n"
             f"🗓 {cards.session_label(sess)}\n\n{intro}\n"
             "لطفاً فقط بر اساس اطلاع خودتان پاسخ دهید. پاسخ شما برای دیگران نمایش داده نمی‌شود.\n"
@@ -44,7 +47,11 @@ def question_text(inc: Incident, k: Klass, sess: Session) -> str:
 
 
 async def _parties(u: Unit, k: Klass, sess: Session, include_teacher: bool = True) -> list[tuple[User, str]]:
-    s = u.s
+    return await parties_of(u.s, k, sess, include_teacher)
+
+
+async def parties_of(s, k: Klass, sess: Session, include_teacher: bool = True) -> list[tuple[User, str]]:
+    """Who is asked about a session: its teacher, the class mentors and the head mentors."""
     out: list[tuple[User, str]] = []
     if include_teacher:
         teacher = await s.get(User, sess.teacher_id) if sess.teacher_id else await audience.class_teacher(s, k.id)
@@ -94,6 +101,37 @@ async def start(u: Unit, inc: Incident, sess: Session, k: Klass, claimed: str | 
     return created
 
 
+async def reask(u: Unit, inc: Incident, user_ids: list[int]) -> list[Verification]:
+    """A manager asks again, privately, about a case that already exists (for example a cancellation that a mentor
+    should confirm with the student). Earlier answers stay on record; each person's newest answer counts."""
+    s = u.s
+    sess = await s.get(Session, inc.session_id) if inc.session_id else None
+    k = await s.get(Klass, inc.class_id) if inc.class_id else None
+    if sess is None or k is None:
+        return []
+    parties = {p.id: (p, role) for p, role in await parties_of(s, k, sess)}
+    pending = {v.verifier_id for v in (await s.execute(select(Verification).where(
+        Verification.incident_id == inc.id, Verification.status == "pending"))).scalars()}
+    created: list[Verification] = []
+    for uid in user_ids:
+        if uid not in parties or uid in pending:
+            continue
+        v = Verification(incident_id=inc.id, verifier_id=uid, verifier_role=parties[uid][1])
+        s.add(v)
+        created.append(v)
+    if not created:
+        return []
+    await s.flush()
+    inc.status = "verifying"
+    ev = await u.emit("verification.requested", f"پرسش دوباره درباره پرونده #{inc.id} از {len(created)} نفر",
+                      class_id=k.id, session_id=sess.id, incident_id=inc.id, chain_id=inc.chain_id,
+                      payload={"again": True, "parties": [{"user": v.verifier_id, "role": v.verifier_role} for v in created]})
+    for v in created:
+        await u.to_user(ev, parties[v.verifier_id][0], question_text(inc, k, sess, again=True), answer_buttons(v.id),
+                        f"verify_{v.verifier_role}", allow_actor=True)
+    return created
+
+
 async def answer(u: Unit, v: Verification, value: str, note: str = "") -> str:
     if value not in ANSWERS:
         raise ValueError(value)
@@ -118,7 +156,11 @@ async def evaluate(u: Unit, inc: Incident, final: bool = False, parent: Event | 
         return "waiting"
     if inc.status not in ("verifying", "open"):
         return inc.status
-    known = [v for v in vs if v.status == "answered" and v.answer and v.answer != "unknown"]
+    newest: dict[int, Verification] = {}
+    for v in sorted(vs, key=lambda x: x.id):
+        if v.status == "answered":
+            newest[v.verifier_id] = v
+    known = [v for v in newest.values() if v.answer and v.answer != "unknown"]
     values = Counter(v.answer for v in known)
     k = await s.get(Klass, inc.class_id) if inc.class_id else None
     table = await answers_table(u.s, vs)

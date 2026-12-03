@@ -15,7 +15,7 @@ from ..services.catalog import ORIGIN_LABEL
 from ..ui.fa import esc
 from . import options as O
 from . import wizard
-from .kb import Rows, kb_rows, show
+from .kb import Rows, kb_rows, not_command, show  # noqa: F401
 
 log = logging.getLogger("tg")
 

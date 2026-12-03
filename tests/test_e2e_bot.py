@@ -527,3 +527,58 @@ async def test_admin_of_main_database_gets_into_the_demo(tmp_path):
         assert any(b.startswith("dm:") for b in h.buttons(5550001))
     finally:
         await app.close()
+
+
+SINA_CHECK = ("الان یکی از کلاس ها کنسل شده . میخوام منتور تاییدش کنه که دانشجو گفته . چک کنم ببینم استاد کم کاری "
+              "کرده یا دانشجو واقعا")
+
+
+async def test_checking_an_old_cancellation_asks_the_mentor_again(tmp_path):
+    """«a class was cancelled, I want the mentor to confirm» must open the case, not a new cancellation form."""
+    from bot.db.models import Incident, Verification
+    from bot.services import demo
+    from sqlalchemy import select
+    app = App(Settings(database_url=f"sqlite+aiosqlite:///{tmp_path / 'd.db'}", data_dir=tmp_path, scheduler_enabled=False,
+                       admin_ids=frozenset({ADMIN}), demo_mode=True), llm=FakeLLM())
+    await app.init()
+    try:
+        await demo.seed(app)
+        h = Harness(app, fresh_dispatcher(app))
+        await h.send(ADMIN, "/start", name="Sina")
+        await h.send(ADMIN, SINA_CHECK)
+        assert "مرحله" not in h.last(ADMIN)  # no cancel form was opened
+        assert "کدام لغو" in h.last(ADMIN)
+        async with app.read() as s:
+            inc = (await s.execute(select(Incident).where(Incident.kind == "cancellation", Incident.status == "confirmed")
+                                   )).scalars().first()
+        await h.press(ADMIN, f"in:{inc.id}")
+        await h.press(ADMIN, f"rv:{inc.id}")
+        assert "دوباره بپرس" in h.last(ADMIN)
+        mentor = next(p for p in await demo.staff(app) if p.full_name == "علی منتور")
+        await h.press(ADMIN, f"rv:{inc.id}:{mentor.id}")
+        assert "فرستاده شد" in h.last(ADMIN)
+        async with app.read() as s:
+            assert (await s.get(Incident, inc.id)).status == "verifying"
+            v = (await s.execute(select(Verification).where(Verification.incident_id == inc.id,
+                                                            Verification.status == "pending"))).scalars().one()
+        # the mentor answers (acting as the mentor in the demo); the newest answer is what counts
+        await h.send(ADMIN, "/demo")
+        await h.press(ADMIN, f"dm:{mentor.id}")
+        await h.press(ADMIN, "m:tasks")
+        await h.press(ADMIN, f"vq:{v.id}")
+        await h.press(ADMIN, f"vf:{v.id}:teacher")
+        async with app.read() as s:
+            assert (await s.get(Incident, inc.id)).status == "disputed"
+    finally:
+        await app.close()
+
+
+async def test_commands_work_in_the_middle_of_a_form(tg):
+    await tg.send(ADMIN, "/start", name="Admin")
+    await tg.press(ADMIN, "f:announce")
+    assert "مرحله" in tg.last(ADMIN)
+    await tg.send(ADMIN, "/menu")
+    assert "f:announce" in tg.buttons(ADMIN)  # the main menu came back
+    await tg.press(ADMIN, "f:announce")
+    await tg.send(ADMIN, "/cancel")
+    assert any("لغو شد" in t for t in tg.texts(ADMIN)[-3:])

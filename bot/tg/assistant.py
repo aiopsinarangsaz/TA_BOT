@@ -28,7 +28,12 @@ log = logging.getLogger("assistant")
 
 # intent -> description for the model, slots, the action it needs, and what it opens
 INTENTS: dict[str, dict[str, Any]] = {
-    "cancel_session": {"desc": "a session will not be held / cancel a class session (لغو، کنسل، نمیاد، تشکیل نمیشه)",
+    "verify_cancellation": {"desc": "check a cancellation that ALREADY happened: find out who really caused it (student or "
+                                    "teacher), ask the mentor/teacher/head mentor privately to confirm, investigate "
+                                    "(بررسی/تأیید/پیگیری کنسلی، صحت‌سنجی، کم‌کاری استاد، مقصر کی بود)",
+                            "slots": ["class", "date", "person"], "screen": "cxcheck", "action": "incident.resolve"},
+    "cancel_session": {"desc": "report a NEW cancellation: a session will not be held (لغو، کنسل، نمیاد، تشکیل نمیشه). "
+                               "Not for checking a cancellation that is already recorded.",
                        "slots": ["class", "student", "date", "origin", "reason"], "flow": "cancel", "action": "session.cancel"},
     "student_absence": {"desc": "a student told the mentor he/she will be absent from a session (اطلاع غیبت)",
                         "slots": ["student", "class", "date", "reason"], "flow": "prenotify", "action": "attendance.prenotify"},
@@ -173,9 +178,17 @@ FALLBACK = [
 ]
 
 
+CHECK_WORDS = ("تایید", "تأیید", "چک کن", "بررسی", "صحت", "پیگیری", "مقصر", "کم کاری", "کم‌کاری", "کی کنسل",
+               "از طرف کی", "واقعا", "واقعاً")
+CANCEL_WORDS = ("کنسل", "لغو", "تشکیل نشد", "برگزار نشد")
+
+
 def fallback_intent(text: str, me: User) -> str:
     t = normalize(text)
     allowed = allowed_intents(me)
+    if ("verify_cancellation" in allowed and any(normalize(w) in t for w in CANCEL_WORDS)
+            and any(normalize(w) in t for w in CHECK_WORDS)):
+        return "verify_cancellation"
     for intent, words in FALLBACK:
         if intent in allowed and any(normalize(w) in t for w in words):
             if intent == "student_absence" and me.has(TEACHER) and not me.has(MENTOR, HEAD, ADMIN, DEPUTY):
@@ -350,6 +363,8 @@ async def understand(app, me: User, text: str) -> dict:
             intent, slots, reply = out["intent"], out["slots"], out["reply"]
         except (LLMError, ValueError) as e:
             log.warning("route_intent failed: %s", e)
+            intent = fallback_intent(text, me)
+        if intent == "unknown":
             intent = fallback_intent(text, me)
     else:
         intent = fallback_intent(text, me)

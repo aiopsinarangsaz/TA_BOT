@@ -21,7 +21,7 @@ from ..db.models import User
 from ..services.sessions import DomainError
 from ..ui.fa import (WEEKDAYS, esc, fa_num, jdate, local_now, normalize, parse_date, parse_int, parse_time,
                      weekday_fa)
-from .kb import Rows, kb, kb_rows
+from .kb import Rows, kb, kb_rows, not_command
 
 log = logging.getLogger("wizard")
 router = Router(name="wizard")
@@ -442,7 +442,7 @@ async def _set(state: FSMContext, wz: dict, step: Step, value: Any, label: str) 
     await _save(state, wz)
 
 
-@router.message(WZ.active, F.text | F.voice)
+@router.message(WZ.active, F.text | F.voice, not_command)
 async def on_text(m: Message, state: FSMContext, app, me: User | None, bot: Bot):
     if me is None:
         return

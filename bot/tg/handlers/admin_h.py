@@ -19,6 +19,7 @@ from ...ui import cards
 from ...ui.fa import esc, fa_num, jdate, jdt, utcnow
 from .. import screens
 from ..common import present, safe_answer
+from ..kb import not_command
 from ..kb import Rows, kb_rows
 
 log = logging.getLogger("admin")
@@ -178,7 +179,7 @@ async def on_import_file(m: Message, state: FSMContext, app, me: User | None, bo
     await wait.edit_text(text, reply_markup=kb_rows(rows))
 
 
-@router.message(Imp.wait_file)
+@router.message(Imp.wait_file, not_command)
 async def on_import_other(m: Message):
     await m.answer("لطفاً فایل CSV یا Excel را بفرستید، یا /cancel بزنید.")
 

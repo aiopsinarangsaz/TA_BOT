@@ -26,6 +26,7 @@ from ...ui import cards
 from ...ui.fa import esc, fa_num, utcnow
 from .. import screens
 from ..common import present, safe_answer
+from ..kb import not_command
 from ..kb import Rows, kb_rows, send_html
 from ..options import class_label, session_btn
 
@@ -194,7 +195,7 @@ async def cb_content(call: CallbackQuery, state: FSMContext, app, me: User | Non
         await safe_answer(call)
 
 
-@router.message(CT.collect, F.chat.type == "private")
+@router.message(CT.collect, F.chat.type == "private", not_command)
 async def on_collect(m: Message, state: FSMContext, app, bot: Bot):
     try:
         async with ChatActionSender.typing(bot=bot, chat_id=m.chat.id):
@@ -212,7 +213,7 @@ async def on_collect(m: Message, state: FSMContext, app, bot: Bot):
     await m.answer(f"✅ دریافت شد: {names}\nمجموع مواد: <b>{fa_num(len(data['items']))}</b>", reply_markup=collect_kb())
 
 
-@router.message(CT.answer, F.chat.type == "private")
+@router.message(CT.answer, F.chat.type == "private", not_command)
 async def on_answer(m: Message, state: FSMContext, app, me: User | None, bot: Bot):
     try:
         mats = await extract_message(bot, m, app.llm if app.llm_ready else None, as_answer=True)
@@ -229,7 +230,7 @@ async def on_answer(m: Message, state: FSMContext, app, me: User | None, bot: Bo
     await generate(m, state, app, me, bot)
 
 
-@router.message(CT.edit, F.chat.type == "private")
+@router.message(CT.edit, F.chat.type == "private", not_command)
 async def on_edit(m: Message, state: FSMContext, app, me: User | None, bot: Bot):
     data = (await state.get_data()).get("ct") or {}
     if not app.llm_ready:
@@ -256,7 +257,7 @@ async def on_edit(m: Message, state: FSMContext, app, me: User | None, bot: Bot)
     await show_preview(m, state, app, bot)
 
 
-@router.message(CT.preview, F.chat.type == "private")
+@router.message(CT.preview, F.chat.type == "private", not_command)
 async def on_preview_msg(m: Message):
     await m.answer("برای تغییر از «✏️ ویرایش با دستور» استفاده کنید، یا «✅ ارسال» / «✖️ انصراف».")
 

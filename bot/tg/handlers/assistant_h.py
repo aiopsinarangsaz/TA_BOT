@@ -124,7 +124,7 @@ async def handle(app, me: User, bot: Bot, state: FSMContext, m: Message, text: s
     if target is None:
         await present(m, head, [screens.BACK_HOME])
         return
-    if ":" in target or target in ("class", "student", "person"):
+    if ":" in target or target in ("class", "student", "person", "cxcheck"):
         await m.answer(head)
         await show_target(app, me, state, m, target, prefill, r.get("slots") or {})
         return
@@ -141,6 +141,8 @@ async def show_target(app, me: User, state: FSMContext, m: Message, target: str,
     elif target == "person":
         scr = (await screens.user_screen(app, me, int(v["to"])) if v.get("to")
                else ("این شخص را پیدا نکردم.", [screens.BACK_HOME]))
+    elif target == "cxcheck":
+        scr = await screens.cancellations_to_check(app, me, int(v["class"]) if v.get("class") else None)
     elif target == "m:today":
         scr = await screens.today_screen(app, me)
     elif target == "m:tasks":
