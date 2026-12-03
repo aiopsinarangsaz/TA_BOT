@@ -64,7 +64,8 @@ async def run(settings: Settings) -> None:
         await app.close()
         raise
     app.bot_username = me.username or ""
-    log.info("bot @%s started; llm=%s", app.bot_username, app.llm_ready)
+    log.info("bot @%s started; llm=%s; demo=%s; admins=%d; data=%s", app.bot_username, app.llm_ready,
+             app.settings.demo_mode, len(app.settings.admin_ids), app.settings.data_dir)
     try:
         cmds = COMMANDS + (DEMO_COMMANDS if settings.demo_mode else [])
         await bot.set_my_commands([BotCommand(command=c, description=d) for c, d in cmds],

@@ -481,6 +481,9 @@ async def test_demo_academy_and_role_switching(tmp_path):
         await h.press(ADMIN, f"dm:{head.id}")
         await h.press(ADMIN, "m:tasks")
         assert any(b.startswith("in:") for b in h.buttons(ADMIN)) or "پرونده" in h.last(ADMIN)
+        # someone who is not in ADMIN_IDS is told why, with their own id
+        await h.send(777000111, "/demo", name="Guest")
+        assert "777000111" in h.last(777000111) and "ADMIN_IDS" in h.last(777000111)
     finally:
         await app.close()
 
@@ -488,4 +491,4 @@ async def test_demo_academy_and_role_switching(tmp_path):
 async def test_demo_command_is_off_outside_demo_mode(tg):
     await tg.send(ADMIN, "/start", name="Admin")
     await tg.send(ADMIN, "/demo")
-    assert "فقط در حالت آزمایشی" in tg.last(ADMIN)
+    assert "حالت عادی" in tg.last(ADMIN)

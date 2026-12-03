@@ -19,6 +19,14 @@ def _allowed(app, tg_id: int) -> bool:
     return app.settings.demo_mode and tg_id in app.settings.admin_ids
 
 
+def _refusal(app, tg_id: int) -> str:
+    if not app.settings.demo_mode:
+        return ("ربات الان در حالت عادی اجرا شده، نه آزمایشی. ربات را ببندید و با "
+                "<code>start.ps1 -Demo</code> دوباره اجرا کنید.")
+    return (f"حالت آزمایشی روشن است، ولی شناسه تلگرام شما (<code>{tg_id}</code>) در ADMIN_IDS فایل .env نیست. "
+            "آن را به ADMIN_IDS اضافه کنید و ربات را دوباره اجرا کنید.")
+
+
 async def chooser(app, tg_id: int):
     async with app.read() as s:
         people = (await s.execute(select(User).where(User.active.is_(True)).order_by(User.id))).scalars().all()
@@ -34,7 +42,7 @@ async def chooser(app, tg_id: int):
 @router.message(Command("demo"), F.chat.type == "private")
 async def cmd_demo(m: Message, app):
     if not _allowed(app, m.from_user.id):
-        await m.answer("این دستور فقط در حالت آزمایشی است.")
+        await m.answer(_refusal(app, m.from_user.id))
         return
     await present(m, *await chooser(app, m.from_user.id))
 
@@ -42,7 +50,7 @@ async def cmd_demo(m: Message, app):
 @router.callback_query(F.data.startswith("dm:"))
 async def cb_demo(call: CallbackQuery, app):
     if not _allowed(app, call.from_user.id):
-        await safe_answer(call, "فقط در حالت آزمایشی.", alert=True)
+        await safe_answer(call, "فقط برای مدیر در حالت آزمایشی.", alert=True)
         return
     async with app.sessionmaker() as s:
         target = await s.get(User, int(call.data[3:]))
