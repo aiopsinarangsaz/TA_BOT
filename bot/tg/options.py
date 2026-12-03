@@ -19,12 +19,15 @@ def class_label(k: Klass) -> str:
 
 def session_btn(x: Session) -> str:
     loc = to_local(x.start_at)
-    num = fa_num(x.seq) if x.seq else "–"
+    if x.status == "cancelled":  # its number went to the next session, so it is shown without one
+        num_part = "لغوشده"
+    else:
+        num_part = f"ج{fa_num(x.seq) if x.seq else '–'}"
     kind = f" · {SESSION_KIND_LABEL[x.kind]}" if x.kind != "regular" else ""
     today = local_now().date()
     day = "امروز" if loc.date() == today else "فردا" if loc.date() == today + timedelta(days=1) else \
         "دیروز" if loc.date() == today - timedelta(days=1) else WEEKDAYS[weekday_fa(loc.date())]
-    return f"{SESSION_STATUS_ICON.get(x.status, '')} ج{num} · {day} {jdate(loc.date(), with_weekday=False)} · {hm(x.start_at)}{kind}"
+    return f"{SESSION_STATUS_ICON.get(x.status, '')} {num_part} · {day} {jdate(loc.date(), with_weekday=False)} · {hm(x.start_at)}{kind}"
 
 
 def user_label(u: User) -> str:

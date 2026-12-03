@@ -178,7 +178,7 @@ async def render(ctx: Ctx, state: FSMContext, edit: Message | None = None, note:
         return
     vis = _visible_steps(flow, v)
     idx = next(i for i, s in enumerate(vis) if s.key == step.key) + 1
-    head = f"📝 <b>{flow.title}</b>  <i>(مرحله {fa_num(idx)} از {fa_num(len(vis))})</i>"
+    head = f"<b>{flow.title}</b>\n<i>مرحله {fa_num(idx)} از {fa_num(len(vis))}</i>"
     parts = [head]
     if flow.intro and idx == 1:
         parts.append(flow.intro)
@@ -243,9 +243,9 @@ async def render(ctx: Ctx, state: FSMContext, edit: Message | None = None, note:
             rows.append([(f"{icon} {lbl}"[:60], f"wz:a:{val}")])
         nav = []
         if page > 0:
-            nav.append(("◀️", f"wz:pg:{page - 1}"))
+            nav.append(("▶️ قبلی", f"wz:pg:{page - 1}"))
         if (page + 1) * 10 < len(opts):
-            nav.append(("▶️", f"wz:pg:{page + 1}"))
+            nav.append(("بعدی ◀️", f"wz:pg:{page + 1}"))
         if nav:
             rows.append(nav)
         rows.append([("✔️ ثبت حضور و غیاب", "wz:ad")])
@@ -288,7 +288,7 @@ async def _show_preview(ctx: Ctx, state: FSMContext, wz: dict, flow: Flow, edit:
         body = await flow.preview(ctx, wz["v"])
     except DomainError as e:
         body = f"⚠️ {esc(str(e))}"
-    text = f"📝 <b>{flow.title}</b> — <i>بازبینی نهایی</i>\n{LINE}\n" + (note + "\n" if note else "") + body
+    text = f"<b>{flow.title}</b>\n<i>بازبینی نهایی: همه‌چیز درست است؟</i>\n{LINE}\n" + (note + "\n" if note else "") + body
     confirm = flow.confirm(wz["v"]) if callable(flow.confirm) else flow.confirm
     rows: Rows = [[(lbl, f"wz:ok:{val}")] for lbl, val in confirm]
     rows.append([("⬅️ اصلاح", "wz:bk"), ("✖️ انصراف", "wz:x")])

@@ -126,9 +126,9 @@ async def class_pick(app, me: User, cid: int, page: int):
                   for k in ks[page * per:(page + 1) * per]]
     nav = []
     if page > 0:
-        nav.append(("◀️", f"gk:{cid}:{page - 1}"))
+        nav.append(("▶️ قبلی", f"gk:{cid}:{page - 1}"))
     if (page + 1) * per < len(ks):
-        nav.append(("▶️", f"gk:{cid}:{page + 1}"))
+        nav.append(("بعدی ◀️", f"gk:{cid}:{page + 1}"))
     if nav:
         rows.append(nav)
     rows.append(screens.BACK_HOME)

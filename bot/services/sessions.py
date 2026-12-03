@@ -78,7 +78,7 @@ async def mark_started(u: Unit, sess: Session, at: datetime | None = None) -> Ev
     sess.status = "started"
     sess.actual_start_at = now
     late = int((now - sess.start_at).total_seconds() // 60)
-    ev = await u.emit("session.started", f"جلسه {sess.seq} کلاس {k.code} شروع شد", class_id=k.id, session_id=sess.id,
+    ev = await u.emit("session.started", f"جلسه {fa_num(sess.seq or '')} کلاس {k.code} شروع شد", class_id=k.id, session_id=sess.id,
                       subject_user_id=teacher.id if teacher else None, payload={"late_min": max(late, 0)})
     if late >= u.settings.late_threshold_min:
         sess.teacher_late_min = late
@@ -124,7 +124,7 @@ async def mark_held(u: Unit, sess: Session, attendance: dict[int, tuple[str, int
     sess.ended_at = sess.ended_at or min(now, cards.end_time(sess) + timedelta(minutes=sess.teacher_late_min or 0))
     if note:
         sess.notes = note
-    ev = await u.emit("session.held", f"جلسه {sess.seq} کلاس {k.code} برگزار شد", class_id=k.id, session_id=sess.id,
+    ev = await u.emit("session.held", f"جلسه {fa_num(sess.seq or '')} کلاس {k.code} برگزار شد", class_id=k.id, session_id=sess.id,
                       subject_user_id=teacher.id if teacher else None,
                       payload={"attendance": {str(k_): v[0] for k_, v in (attendance or {}).items()}, "note": note})
     if k.status == "planned":
@@ -188,13 +188,13 @@ async def record_attendance(u: Unit, sess: Session, student_id: int, status: str
         return att
     mentor = await audience.student_mentor(s, k.id, student_id)
     if status == "absent" and not prenotified:
-        ev = await u.emit("attendance.unnotified", f"{student.full_name} بدون اطلاع قبلی در جلسه {sess.seq} کلاس {k.code} غایب بود",
+        ev = await u.emit("attendance.unnotified", f"{student.full_name} بدون اطلاع قبلی در جلسه {fa_num(sess.seq or '')} کلاس {k.code} غایب بود",
                           class_id=k.id, session_id=sess.id, student_id=student_id,
                           subject_user_id=mentor.id if mentor else None, parent=parent)
         inc = Incident(kind="unnotified_absence", status="open", class_id=k.id, session_id=sess.id,
                        student_id=student_id, subject_user_id=mentor.id if mentor else None,
                        reported_by=u.actor_id, reporter_role=u.actor_role,
-                       title=f"غیبت بدون اطلاع {student.full_name} — {k.title} جلسه {sess.seq or ''}",
+                       title=f"غیبت بدون اطلاع {student.full_name} — {k.title} جلسه {fa_num(sess.seq or '')}",
                        chain_id=ev.chain_id)
         s.add(inc)
         await s.flush()
@@ -209,14 +209,14 @@ async def record_attendance(u: Unit, sess: Session, student_id: int, status: str
         else:
             await u.to_chats(ev, await audience.chats(s, "management"), text + "\n⚠️ این دانشجو منتور ندارد.")
     elif status == "late":
-        ev = await u.emit("attendance.late", f"{student.full_name} با {late_min or '?'} دقیقه تأخیر در جلسه {sess.seq} کلاس {k.code}",
+        ev = await u.emit("attendance.late", f"{student.full_name} با {late_min or '?'} دقیقه تأخیر در جلسه {fa_num(sess.seq or '')} کلاس {k.code}",
                           class_id=k.id, session_id=sess.id, student_id=student_id, parent=parent,
                           subject_user_id=mentor.id if mentor else None, payload={"minutes": late_min})
         if mentor and not prenotified:
             await u.to_user(ev, mentor, f"⏰ <b>تأخیر دانشجو</b>\n🎓 {cards.name(student)} · {minutes_fa(late_min or 0)}\n{head(k, sess)}",
                             [[("🎓 پرونده دانشجو", f"st:{student_id}")]], "mentor")
     elif status == "absent":
-        await u.emit("attendance.absent", f"{student.full_name} در جلسه {sess.seq} کلاس {k.code} غایب بود",
+        await u.emit("attendance.absent", f"{student.full_name} در جلسه {fa_num(sess.seq or '')} کلاس {k.code} غایب بود",
                      class_id=k.id, session_id=sess.id, student_id=student_id, parent=parent)
     return att
 
@@ -234,7 +234,7 @@ async def mentor_ack(u: Unit, att: Attendance, ack: str, note: str = "") -> Even
     inc = (await u.s.execute(select(Incident).where(Incident.session_id == sess.id, Incident.student_id == student.id,
                                                     Incident.kind == "unnotified_absence"))).scalars().first()
     label = {"knew": "منتور خبر داشت", "followed": "منتور خبر نداشت؛ در حال پیگیری", "unknown": "منتور خبر نداشت"}[ack]
-    ev = await u.emit("attendance.mentor_ack", f"{label}: {student.full_name} ({k.code} جلسه {sess.seq})",
+    ev = await u.emit("attendance.mentor_ack", f"{label}: {student.full_name} ({k.code} جلسه {fa_num(sess.seq or '')})",
                       class_id=k.id, session_id=sess.id, student_id=student.id, incident_id=inc.id if inc else None,
                       chain_id=inc.chain_id if inc else None, payload={"ack": ack, "note": note})
     if inc:
@@ -265,7 +265,7 @@ async def prenotify(u: Unit, sess: Session, student: Student, kind: str, late_mi
     att.note = note or att.note
     await s.flush()
     what = "غیبت" if kind == "absent" else f"تأخیر ({minutes_fa(late_min or 0)})"
-    ev = await u.emit("attendance.prenotified", f"اطلاع {what} {student.full_name} برای جلسه {sess.seq} کلاس {k.code}",
+    ev = await u.emit("attendance.prenotified", f"اطلاع {what} {student.full_name} برای جلسه {fa_num(sess.seq or '')} کلاس {k.code}",
                       class_id=k.id, session_id=sess.id, student_id=student.id, payload={"kind": kind, "late_min": late_min,
                                                                                          "note": note})
     _, teacher = await _ctx(u, sess)
@@ -316,7 +316,7 @@ async def cancel_session(u: Unit, sess: Session, origin: str, reason: str = "", 
     s.add(inc)
     await s.flush()
     ev = await u.emit("session.cancelled",
-                      f"جلسه {old_seq} کلاس {k.code} ({jdate(sess.start_at)}) لغو شد؛ منشأ اعلام‌شده: {ORIGIN_LABEL.get(origin, origin)}",
+                      f"جلسه {fa_num(old_seq or '')} کلاس {k.code} ({jdate(sess.start_at)}) لغو شد؛ منشأ اعلام‌شده: {ORIGIN_LABEL.get(origin, origin)}",
                       class_id=k.id, session_id=sess.id, incident_id=inc.id,
                       subject_user_id=teacher.id if teacher else None, parent=parent,
                       payload={"origin": origin, "reason": reason, "makeup_plan": makeup_plan, "no_show": no_show})
@@ -448,7 +448,7 @@ async def mark_not_reported(u: Unit, sess: Session) -> Incident:
                    title=f"گزارش نشدن {k.title} — جلسه {fa_num(sess.seq or '')} ({jdate(sess.start_at)})")
     s.add(inc)
     await s.flush()
-    ev = await u.emit("session.not_reported", f"برای جلسه {sess.seq} کلاس {k.code} ({jdt(sess.start_at)}) گزارشی ثبت نشد",
+    ev = await u.emit("session.not_reported", f"برای جلسه {fa_num(sess.seq or '')} کلاس {k.code} ({jdt(sess.start_at)}) گزارشی ثبت نشد",
                       class_id=k.id, session_id=sess.id, incident_id=inc.id,
                       subject_user_id=teacher.id if teacher else None, actor_role="system")
     inc.chain_id = ev.chain_id

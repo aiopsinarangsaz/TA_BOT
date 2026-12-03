@@ -310,9 +310,9 @@ async def users_list(app, role: str, page: int):
     rows: Rows = [[(f"{'🟢' if u.tg_id else '⚪️'} {u.full_name}"[:60], f"us:{u.id}")] for u in chunk]
     nav = []
     if page > 0:
-        nav.append(("◀️", f"ad:ul:{role}:{page - 1}"))
+        nav.append(("▶️ قبلی", f"ad:ul:{role}:{page - 1}"))
     if (page + 1) * per < len(us):
-        nav.append(("▶️", f"ad:ul:{role}:{page + 1}"))
+        nav.append(("بعدی ◀️", f"ad:ul:{role}:{page + 1}"))
     if nav:
         rows.append(nav)
     rows.append([("⬅️ کادر", "ad:people"), *screens.BACK_HOME])
@@ -435,7 +435,7 @@ async def settings_screen(app):
     st = app.settings
     llm = "❌ تنظیم نشده"
     if app.llm_ready:
-        llm = "✅ " + "، ".join(sorted({f"{p.name}:{p.model}" for p in st.providers}))[:300]
+        llm = ("✅ " + "، ".join(sorted({f"{p.name}:{p.model}" for p in st.providers}))[:300]).strip() or "✅ وصل"
     lines = ["⚙️ <b>تنظیمات</b>", cards.LINE]
     rows: Rows = []
     for key, label in prefs.LABELS.items():

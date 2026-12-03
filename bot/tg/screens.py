@@ -30,7 +30,9 @@ async def pending(s, me: User) -> list[tuple[str, str]]:
         items.append((f"🔎 صحت‌سنجی: {inc.title}"[:60], f"vq:{v.id}"))
     exs = (await s.execute(select(Explanation).where(Explanation.target_id == me.id, Explanation.status == "open"))).scalars().all()
     for e in exs:
-        items.append((f"📝 درخواست توضیح #{fa_num(e.id)}", f"ex:{e.id}"))
+        asker = await s.get(User, e.requester_id) if e.requester_id else None
+        about = f" ({asker.full_name})" if asker else ""
+        items.append((f"📝 توضیح بدهید{about}: {e.question or ''}"[:60], f"ex:{e.id}"))
     rqs = (await s.execute(select(ChangeRequest).where(ChangeRequest.approver_id == me.id,
                                                        ChangeRequest.status == "pending"))).scalars().all()
     for r in rqs:
@@ -66,7 +68,7 @@ async def pending(s, me: User) -> list[tuple[str, str]]:
 
 
 def menu_rows(me: User, n_tasks: int) -> Rows:
-    rows: Rows = [[(f"✅ کارهای منتظر من ({fa_num(n_tasks)})" if n_tasks else "✅ کارهای منتظر من", "m:tasks")],
+    rows: Rows = [[(f"📥 کارهای منتظر من ({fa_num(n_tasks)})" if n_tasks else "📥 کارهای منتظر من", "m:tasks")],
                   [("🗓 برنامه امروز", "m:today"), ("📚 کلاس‌ها", "m:cls")]]
     rows.append([("📝 ثبت رویداد جلسه", "m:ev"), ("✉️ پیام و هماهنگی", "m:msg")])
     if me.has(TEACHER):
@@ -92,19 +94,21 @@ async def home(app, me: User) -> Screen:
         items = await pending(s, me)
         today = await today_sessions(s, me)
         empty = access.is_manager(me) and (await s.execute(select(Klass.id).limit(1))).first() is None
-    lines = [f"👋 سلام <b>{esc(me.full_name)}</b>", f"🎭 {roles_label(me.roles)}"]
+    lines = [f"👋 سلام <b>{esc(me.full_name)}</b>", f"<i>{roles_label(me.roles)}</i>", ""]
     if empty:
         lines.append("\n🚀 <b>شروع کار</b>: هنوز کلاسی ثبت نشده.\n"
                      "۱. «🏫 مدیریت کلاس‌ها» ← «📥 ورود کلاس‌ها»: فایل CSV یا Excel کلاس‌ها را بفرستید.\n"
                      "۲. «👤 کادر و تیم‌ها»: معاون، سرگروه‌ها و تیم منتورها را اضافه کنید.\n"
                      "۳. ربات را به گروه‌ها و کانال اضافه کنید و کاربرد هر کدام را انتخاب کنید.")
     if today:
-        lines.append(f"🗓 امروز {fa_num(len(today))} جلسه در حوزه شما برنامه‌ریزی شده.")
+        lines.append(f"🗓 امروز <b>{fa_num(len(today))}</b> جلسه دارید.")
     if items:
-        lines.append(f"✅ {fa_num(len(items))} کار منتظر شماست.")
+        lines.append(f"📥 <b>{fa_num(len(items))}</b> کار منتظر شماست.")
+    if not today and not items and not empty:
+        lines.append("☕️ امروز جلسه یا کار منتظری ندارید.")
     lines.append("")
-    lines.append("💬 هر وقت ندانستید از کجا شروع کنید، فقط بنویسید چه می‌خواهید (یا ویس بفرستید)؛ مثلاً:\n"
-                 "<i>«جلسه فردای کلاس پایتون کنسله، دانشجو مریضه»</i>")
+    lines.append("💬 لازم نیست دنبال دکمه بگردید. بنویسید یا ویس بفرستید چه می‌خواهید، مثلاً:\n"
+                 "<i>«جلسه فردای پایتون کنسله، دانشجو مریضه»</i>")
     return "\n".join(lines), menu_rows(me, len(items))
 
 
@@ -112,10 +116,10 @@ async def tasks_screen(app, me: User) -> Screen:
     async with app.read() as s:
         items = await pending(s, me)
     if not items:
-        return "✅ <b>کارهای منتظر من</b>\n\nکاری منتظر شما نیست. 🌿", [BACK_HOME]
+        return "📥 <b>کارهای منتظر من</b>\n\nکاری منتظر شما نیست. 🌿", [BACK_HOME]
     rows = [[(t, d)] for t, d in items[:25]]
     rows.append(BACK_HOME)
-    return f"✅ <b>کارهای منتظر من</b> ({fa_num(len(items))})\nروی هر مورد بزنید:", rows
+    return f"📥 <b>کارهای منتظر من</b> ({fa_num(len(items))})\nبرای انجام هر کار، روی آن بزنید:", rows
 
 
 def events_menu(me: User) -> Screen:
@@ -157,7 +161,7 @@ HELP = """❓ <b>راهنمای سریع</b>
 
 /menu منوی اصلی · /cancel لغو فرم جاری"""
 
-MENU_MAP = """منوی اصلی: «✅ کارهای منتظر من»، «🗓 برنامه امروز»، «📚 کلاس‌ها»، «📝 ثبت رویداد جلسه» (▶️ شروع کلاس، ⏳ اعلام تأخیر، ✅ برگزار شد + حضور و غیاب، ❌ لغو جلسه، 🔀 جابجایی جلسه، 🔁 جلسه جبرانی، 📨 اطلاع غیبت/تأخیر دانشجو، ⏱ ثبت تأخیر مدرس، ➕ جلسه اضافه، 🏖 تعطیلی)، «✉️ پیام و هماهنگی» (پیام به همکار، 📝 درخواست توضیح، 📣 اطلاعیه)، «📚 ثبت محتوای جلسه» (مدرس)، «🎓 دانشجوهای من» (منتور)، «📊 داشبورد و گزارش‌ها» و «⚖️ پرونده‌ها» (مدیر، معاون، سرگروه)، «🏫 مدیریت کلاس‌ها» (ورود CSV/اکسل، کلاس جدید، ویرایش، تغییر مدرس، ثبت‌نام، منتور کلاس)، «👤 کادر و تیم‌ها» (افزودن عضو و لینک دعوت، نقش‌ها، تیم‌ها)، «🔗 گروه‌ها و کانال‌ها» (ربات را به گروه اضافه کنید و در پیوی کاربرد گروه را انتخاب کنید)، «⚙️ تنظیمات». در هر کارت کلاس/دانشجو/جلسه دکمه‌های همان کار هست. صحت‌سنجی لغوها خودکار از مدرس، منتور و سرگروه پرسیده می‌شود."""
+MENU_MAP = """منوی اصلی: «📥 کارهای منتظر من»، «🗓 برنامه امروز»، «📚 کلاس‌ها»، «📝 ثبت رویداد جلسه» (▶️ شروع کلاس، ⏳ اعلام تأخیر، ✅ برگزار شد + حضور و غیاب، ❌ لغو جلسه، 🔀 جابجایی جلسه، 🔁 جلسه جبرانی، 📨 اطلاع غیبت/تأخیر دانشجو، ⏱ ثبت تأخیر مدرس، ➕ جلسه اضافه، 🏖 تعطیلی)، «✉️ پیام و هماهنگی» (پیام به همکار، 📝 درخواست توضیح، 📣 اطلاعیه)، «📚 ثبت محتوای جلسه» (مدرس)، «🎓 دانشجوهای من» (منتور)، «📊 داشبورد و گزارش‌ها» و «⚖️ پرونده‌ها» (مدیر، معاون، سرگروه)، «🏫 مدیریت کلاس‌ها» (ورود CSV/اکسل، کلاس جدید، ویرایش، تغییر مدرس، ثبت‌نام، منتور کلاس)، «👤 کادر و تیم‌ها» (افزودن عضو و لینک دعوت، نقش‌ها، تیم‌ها)، «🔗 گروه‌ها و کانال‌ها» (ربات را به گروه اضافه کنید و در پیوی کاربرد گروه را انتخاب کنید)، «⚙️ تنظیمات». در هر کارت کلاس/دانشجو/جلسه دکمه‌های همان کار هست. صحت‌سنجی لغوها خودکار از مدرس، منتور و سرگروه پرسیده می‌شود."""
 
 
 # ------------------------------------------------------------------ today / classes
@@ -212,9 +216,9 @@ async def classes_screen(app, me: User, flt: str = "all", page: int = 0) -> Scre
         rows.append([(class_label(k)[:60], f"cl:{k.id}")])
     nav = []
     if page > 0:
-        nav.append(("◀️", f"m:cls:{flt}:{page - 1}"))
+        nav.append(("▶️ قبلی", f"m:cls:{flt}:{page - 1}"))
     if (page + 1) * per < len(ks):
-        nav.append(("▶️", f"m:cls:{flt}:{page + 1}"))
+        nav.append(("بعدی ◀️", f"m:cls:{flt}:{page + 1}"))
     if nav:
         rows.append(nav)
     rows.append(BACK_HOME)
@@ -287,14 +291,12 @@ async def sessions_screen(app, me: User, class_id: int, page: int = 0) -> Screen
     rows: Rows = []
     for x in chunk:
         lbl = session_btn(x)
-        if x.status == "cancelled":
-            lbl += " (لغو)"
         rows.append([(lbl[:60], f"se:{x.id}")])
     nav = []
     if page > 0:
-        nav.append(("◀️", f"cs:{class_id}:{page - 1}"))
+        nav.append(("▶️ قبلی", f"cs:{class_id}:{page - 1}"))
     if (page + 1) * per < len(ss):
-        nav.append(("▶️", f"cs:{class_id}:{page + 1}"))
+        nav.append(("بعدی ◀️", f"cs:{class_id}:{page + 1}"))
     if nav:
         rows.append(nav)
     rows.append([("⬅️ کلاس", f"cl:{class_id}"), *BACK_HOME])
@@ -553,8 +555,9 @@ async def incident_screen(app, me: User, inc_id: int) -> Screen:
         ex_lines = []
         for e in exs:
             t = await s.get(User, e.target_id)
-            ex_lines.append(f"• {cards.name(t)}: " + (f"«{esc((e.answer or '')[:200])}»" if e.answer else
-                                                       f"⏳ {'منتظر پاسخ' if e.status == 'open' else e.status}"))
+            q = esc((e.question or "")[:90])
+            ex_lines.append(f"• {cards.name(t)}، درباره «{q}…»\n   " + (f"💬 «{esc((e.answer or '')[:200])}»" if e.answer else
+                                                       f"⏳ {'منتظر پاسخ' if e.status == 'open' else 'بی‌پاسخ ماند'}"))
         sess = await s.get(Session, inc.session_id) if inc.session_id else None
         k = await s.get(Klass, inc.class_id) if inc.class_id else None
     lines = [cards.incident_head(inc)]
@@ -573,6 +576,8 @@ async def incident_screen(app, me: User, inc_id: int) -> Screen:
         lines += ["", "📝 <b>توضیحات</b>", *ex_lines]
     if inc.resolution:
         lines += ["", f"⚖️ نتیجه: {esc(inc.resolution)}"]
+    if access.can(me, "incident.resolve") and inc.status not in ("resolved", "dismissed"):
+        lines += ["", "⚖️ <b>تصمیم با شماست:</b> منشأ واقعی را با دکمه‌های زیر ثبت کنید، یا اول دوباره بپرسید."]
     rows: Rows = []
     if any(v.status == "pending" for v in mine):
         rows.append([("🔎 پاسخ به صحت‌سنجی", f"vq:{mine[0].id}")])

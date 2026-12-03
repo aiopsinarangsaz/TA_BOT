@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from ...db.models import Incident, Klass, Session, User
 from ...services import access, classes, personas, reports
-from ...services.catalog import (ATT_LABEL, INCIDENT_LABEL, INCIDENT_STATUS_ICON, INCIDENT_STATUS_LABEL, ORIGIN_ICON,
+from ...services.catalog import (ATT_LABEL, INCIDENT_STATUS_ICON, INCIDENT_STATUS_LABEL, ORIGIN_ICON,
                                  ORIGIN_LABEL)
 from ...ui import cards
 from ...ui.fa import esc, fa_num, hm, jdate, jdt, local_now, minutes_fa, pct, utcnow
@@ -79,11 +79,11 @@ async def overview_screen(app, me: User, ids, key: str):
     total_att = sum(att.values())
     lines = [f"📊 <b>داشبورد</b> — {label}" + ("" if ids is None else " (حوزه شما)"), cards.LINE,
              f"🗓 جلسات: {fa_num(o['sessions'])} · ✅ برگزار: {fa_num(o['held'])} · 🕒 پیش‌رو: {fa_num(o['upcoming'])}",
-             f"❌ لغو: <b>{fa_num(o['cancelled'])}</b> (صحت‌سنجی‌شده: {fa_num(o['cancel_verified'])})",
-             f"   {_origin_counts(o['cancel_by_origin'])}",
+             f"❌ لغو: <b>{fa_num(o['cancelled'])}</b> (صحت‌سنجی‌شده: {fa_num(o['cancel_verified'])})"
+             + (f"\n   {_origin_counts(o['cancel_by_origin'])}" if o['cancel_by_origin'] else ""),
              f"🔁 جبرانی: {fa_num(o['makeups'])} · 🔀 جابجایی: {fa_num(o['rescheduled'])}",
              f"⏱ تأخیر مدرس: {fa_num(o['teacher_late'])} جلسه",
-             f"🕳 گزارش‌نشده: {fa_num(o['unreported'])} (اکنون) · {fa_num(o['not_reported_flag'])} (با تأخیر گزارش شد)"]
+             f"🕳 گزارش‌نشده: {fa_num(o['unreported'])} · دیر گزارش‌شده: {fa_num(o['not_reported_flag'])}"]
     if total_att:
         lines.append(f"👥 حضور: {pct(att.get('present', 0) / total_att)} · " +
                      " · ".join(f"{ATT_LABEL.get(k, k)} {fa_num(v)}" for k, v in att.items() if k != "present"))
@@ -245,10 +245,12 @@ async def incidents_screen(app, ids, status: str):
                   [(("• " if st == status else "") + lbl, f"rp:in:{st}") for lbl, st in
                    (("رسیدگی‌شده", "resolved"), ("همه", "all"))]]
     for inc in incs[:20]:
-        lines.append(f"{INCIDENT_STATUS_ICON.get(inc.status, '')} #{fa_num(inc.id)} {INCIDENT_LABEL.get(inc.kind, inc.kind)}: "
-                     f"{esc(inc.title)} · {INCIDENT_STATUS_LABEL.get(inc.status, inc.status)}")
-        rows.append([(f"#{inc.id} {inc.title}"[:60], f"in:{inc.id}")])
-    if not incs:
+        rows.append([(f"{INCIDENT_STATUS_ICON.get(inc.status, '•')} {inc.title}"[:60], f"in:{inc.id}")])
+    if incs:
+        shown = sorted({inc.status for inc in incs[:20]})
+        lines.append("برای دیدن جزئیات و تصمیم، روی هر پرونده بزنید.")
+        lines.append(" · ".join(f"{INCIDENT_STATUS_ICON.get(x, '•')} {INCIDENT_STATUS_LABEL.get(x, x)}" for x in shown))
+    else:
         lines.append("\nپرونده‌ای نیست. 🌿")
     rows.append(screens.BACK_HOME)
     return "\n".join(lines), rows
