@@ -1,0 +1,33 @@
+{
+  "classes": {
+    "PY101": {
+      "title": "پایتون مقدماتی",
+      "level": "مبتدی",
+      "audience": "دانش‌آموزان دبیرستان",
+      "description": "...",
+      "style": "صمیمی"
+    },
+    "WEB201": {
+      "title": "توسعه‌ی وب با HTML/CSS/JS",
+      "level": "متوسط",
+      "audience": "هنرجویان دوره‌ی حرفه‌ای با آشنایی اولیه با برنامه‌نویسی",
+      "description": "طراحی صفحات واکنش‌گرا و جاوااسکریپت مدرن.",
+      "style": "حرفه‌ای ولی دوستانه"
+    }
+  },
+  "teachers": {
+    "ostad_ahmadi": {
+      "name": "استاد احمدی",
+      "role": "teacher",
+      "classes": [
+        "PY101",
+        "WEB201"
+      ]
+    },
+    "admin_site": {
+      "name": "مدیر سامانه",
+      "role": "admin",
+      "classes": []
+    }
+  }
+}

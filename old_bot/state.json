@@ -1,0 +1,19 @@
+{
+  "sessions": {
+    "1014550722": {
+      "username": "ostad_ahmadi",
+      "at": "2026-10-03T12:50:21.153316+00:00"
+    }
+  },
+  "chats": {
+    "-1003847815755": {
+      "chat_id": -1003847815755,
+      "class_code": "PY101",
+      "status": "linked",
+      "title": "PY101",
+      "type": "channel",
+      "added_by": 1014550722,
+      "linked_by": 1014550722
+    }
+  }
+}

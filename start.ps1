@@ -199,7 +199,7 @@ if ($Setup -or -not $cfg["BOT_TOKEN"]) {
     }
 
     Write-EnvFile $envFile $cfg
-    Ok "Saved .env (keep it private; it is not uploaded to GitHub)"
+    Ok "Saved .env (it holds the token and keys)"
 }
 
 # ---------------------------------------------------------------- 4. packages
