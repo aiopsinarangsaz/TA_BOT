@@ -1,0 +1,176 @@
+"""Command-line tools for the bot's database.
+
+  python manage.py init                                  create the database tables
+  python manage.py create-admin "نام و نام خانوادگی"      add an admin account and print its invite
+  python manage.py add-user "نام" --roles teacher,mentor [--phone 0912...]
+  python manage.py invite <user id>                      new invite code for an account
+  python manage.py users                                 list staff accounts
+  python manage.py classes                               list classes
+  python manage.py import <file.csv|file.xlsx> [--apply] [--notify]
+  python manage.py check-llm                             one short test call to each configured model role
+  python manage.py check-telegram                        reach Telegram with BOT_TOKEN (and TELEGRAM_PROXY) and print the bot name
+  python manage.py admin-invite                          invite link for the first admin (only while no admin has signed in)
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import os
+import sys
+from pathlib import Path
+
+from sqlalchemy import select
+
+from bot.app import App
+from bot.config import load_settings
+from bot.db.models import ImportBatch, Klass, User
+from bot.ingest import classes_csv
+from bot.services import importer, users
+from bot.services.catalog import ROLES, roles_label
+from bot.ui.fa import utcnow
+
+
+def invite_text(code: str | None) -> str:
+    if not code:
+        return "-"
+    name = os.getenv("BOT_USERNAME", "").lstrip("@")
+    link = f"https://t.me/{name}?start=inv_{code}" if name else ""
+    return f"{link}  (or send to the bot: /start inv_{code})" if link else f"send to the bot: /start inv_{code}"
+
+
+async def main(argv: list[str]) -> int:
+    p = argparse.ArgumentParser(prog="manage.py")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("init")
+    a = sub.add_parser("create-admin")
+    a.add_argument("name")
+    a.add_argument("--phone")
+    a = sub.add_parser("add-user")
+    a.add_argument("name")
+    a.add_argument("--roles", required=True, help="comma separated: " + ",".join(ROLES))
+    a.add_argument("--phone")
+    a = sub.add_parser("invite")
+    a.add_argument("user_id", type=int)
+    sub.add_parser("users")
+    sub.add_parser("classes")
+    a = sub.add_parser("import")
+    a.add_argument("file")
+    a.add_argument("--apply", action="store_true", help="write to the database (otherwise only a preview)")
+    a.add_argument("--notify", action="store_true", help="queue notifications for staff and groups")
+    sub.add_parser("check-llm")
+    sub.add_parser("check-telegram")
+    sub.add_parser("admin-invite")
+    args = p.parse_args(argv)
+    if args.cmd == "check-telegram":
+        return await check_telegram()
+
+    app = App(load_settings(require_token=False))
+    await app.init()
+    try:
+        if args.cmd == "init":
+            print("database ready:", app.settings.database_url.split("///")[-1])
+        elif args.cmd in ("create-admin", "add-user"):
+            roles = ["admin"] if args.cmd == "create-admin" else [r.strip() for r in args.roles.split(",") if r.strip()]
+            bad = [r for r in roles if r not in ROLES]
+            if bad:
+                print("unknown roles:", ", ".join(bad), "| valid:", ", ".join(ROLES))
+                return 2
+            async with app.unit(None, "manage") as u:
+                user = await users.create_user(u, args.name, roles, phone=args.phone)
+                uid, code = user.id, user.invite_code
+            print(f"user #{uid} {args.name} ({roles_label(roles)})")
+            print("invite:", invite_text(code))
+        elif args.cmd == "invite":
+            async with app.unit(None, "manage") as u:
+                user = await u.s.get(User, args.user_id)
+                if user is None:
+                    print("no such user")
+                    return 2
+                code = users.new_invite(user)
+            print("invite:", invite_text(code))
+        elif args.cmd == "users":
+            async with app.read() as s:
+                for user in (await s.execute(select(User).order_by(User.id))).scalars():
+                    print(f"#{user.id:<4} {'tg' if user.tg_id else '--'} {'on ' if user.active else 'off'} "
+                          f"{user.full_name}  [{', '.join(user.roles or [])}]")
+        elif args.cmd == "classes":
+            async with app.read() as s:
+                for k in (await s.execute(select(Klass).order_by(Klass.id))).scalars():
+                    print(f"#{k.id:<4} {k.code:<14} {k.status:<9} {k.category:<8} {k.title}")
+        elif args.cmd == "import":
+            data = Path(args.file).read_bytes()
+            parsed = await classes_csv.parse_file(data, Path(args.file).name, app.llm if app.llm_ready else None)
+            print(f"method: {parsed['method']}  classes: {len(parsed['rows'])}  problems: {len(parsed['problems'])}")
+            for r in parsed["rows"]:
+                print(f"  {r['code']:<14} {r.get('category') or '?':<8} {r.get('title')}  "
+                      f"days={r.get('weekdays')} time={r.get('start_time')} sessions={r.get('planned_sessions')} "
+                      f"teacher={r.get('teacher')} mentor={r.get('mentor')}")
+            for pr in parsed["problems"]:
+                print("  !", pr)
+            if parsed.get("llm_error"):
+                print("  llm:", parsed["llm_error"])
+            if args.apply and parsed["rows"]:
+                async with app.unit(None, "import") as u:
+                    b = ImportBatch(filename=Path(args.file).name, method=parsed["method"],
+                                    rows=[classes_csv.jsonable(r) for r in parsed["rows"]], problems=parsed["problems"])
+                    u.s.add(b)
+                    await u.s.flush()
+                    stats = await importer.apply(u, b, notify=args.notify)
+                print(f"applied: created {stats['created']}, updated {stats['updated']}, unchanged {stats['unchanged']}, "
+                      f"students {stats['students']}, skipped {stats['skipped']}")
+                for x in stats["new_users"]:
+                    print(f"  new account #{x['id']} {x['name']} ({', '.join(x['roles'])}): {invite_text(x['invite'])}")
+                if args.notify:
+                    print("notifications were queued; they are sent when the bot runs.")
+            elif not args.apply:
+                print("(preview only; add --apply to write)")
+        elif args.cmd == "admin-invite":
+            async with app.unit(None, "manage") as u:
+                admins = [x for x in (await u.s.execute(select(User).where(User.active.is_(True)))).scalars()
+                          if "admin" in (x.roles or [])]
+                if any(x.tg_id for x in admins) or app.settings.admin_ids:
+                    print("admin: ready")
+                    return 0
+                user = admins[0] if admins else await users.create_user(u, "مدیر آکادمی", ["admin"])
+                fresh = user.invite_code and user.invite_expires and user.invite_expires > utcnow()
+                code = user.invite_code if fresh else users.new_invite(user)
+            print("admin invite:", invite_text(code))
+        elif args.cmd == "check-llm":
+            if not app.llm_ready:
+                print("no model provider configured (LLM_PROVIDERS or GROQ_API_KEYS)")
+                return 2
+            for role in ("fast", "strong"):
+                if app.llm.has(role):
+                    try:
+                        out = await app.llm.chat([{"role": "user", "content": "Reply with the single word: ok"}],
+                                                 role=role, max_tokens=20, temperature=0)
+                        print(f"{role}: ok -> {out[:40]!r}")
+                    except Exception as e:  # noqa: BLE001
+                        print(f"{role}: FAILED {e}")
+            for role in ("vision", "audio"):
+                print(f"{role}: {'configured' if app.llm.has(role) else 'not configured'}")
+    finally:
+        await app.close()
+    return 0
+
+
+async def check_telegram() -> int:
+    from bot.runner import build_bot
+    settings = load_settings(require_token=False)
+    if not settings.bot_token:
+        print("telegram: FAILED BOT_TOKEN is empty")
+        return 3
+    bot = build_bot(settings)
+    try:
+        me = await asyncio.wait_for(bot.get_me(), timeout=40)
+        print(f"telegram: ok @{me.username}")
+        return 0
+    except Exception as e:  # noqa: BLE001
+        print(f"telegram: FAILED {type(e).__name__}: {str(e)[:300]}")
+        return 3
+    finally:
+        await bot.session.close()
+
+
+if __name__ == "__main__":
+    sys.exit(asyncio.run(main(sys.argv[1:])))
