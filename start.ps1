@@ -10,6 +10,9 @@
       -NoStart   prepare everything, do not start the bot
       -Test      also run the automated tests
 
+  If an old_bot folder (the previous bot's data folder) sits next to this script, its groups/channels and
+  the Telegram ids of staff who used it are brought over.
+
   The first run creates .venv, installs the packages, asks for the settings and writes .env,
   creates the database, checks the connection to Telegram and starts the bot.
   Later runs only check and start.
@@ -230,6 +233,9 @@ if ($Test) {
 Step "Database"
 & $venvPy manage.py init
 if ($LASTEXITCODE -ne 0) { Fail "Could not create the database (see the message above)." }
+if (Test-Path -LiteralPath (Join-Path $PSScriptRoot "old_bot") -PathType Container) {
+    & $venvPy manage.py import-old old_bot
+}
 
 # ---------------------------------------------------------------- 6. Telegram
 Step "Connection to Telegram"

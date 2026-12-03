@@ -123,6 +123,7 @@ EVENTS: dict[str, tuple[str, str]] = {
     "user.join_request": ("🙋", "درخواست عضویت از تلگرام"),
     "assistant.request": ("💬", "درخواست به زبان طبیعی"),
     "team.updated": ("🤝", "تیم منتورها تغییر کرد"),
+    "chat.added": ("➕", "گروه/کانال اضافه شد (کاربرد تعیین نشده)"),
     "chat.linked": ("🔗", "گروه/کانال متصل شد"),
     "chat.unlinked": ("✂️", "اتصال گروه/کانال قطع شد"),
     "announcement.sent": ("📣", "اطلاعیه ارسال شد"),

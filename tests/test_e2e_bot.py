@@ -413,3 +413,41 @@ async def test_permissions_are_enforced_on_crafted_buttons(tg):
     assert "مخصوص کادر آکادمی" in h.last(777)
     async with h.app.read() as s:
         assert (await s.execute(select(Notification).where(Notification.status == "failed"))).scalars().first() is None
+
+
+async def test_old_bot_channel_and_staff_are_brought_over(tg, tmp_path):
+    import json
+
+    from bot.db.models import Chat
+    from bot.services import legacy
+    h = tg
+    old = tmp_path / "old_bot"
+    old.mkdir()
+    (old / "state.json").write_text(json.dumps({
+        "sessions": {"777001": {"username": "ostad_karimi", "at": "x"}, str(ADMIN): {"username": "t2", "at": "x"},
+                     "777002": {"username": "gone", "at": "x"}},
+        "chats": {"-100777": {"chat_id": -100777, "class_code": "PY101", "status": "linked", "title": "PY101",
+                              "type": "channel", "added_by": 1, "linked_by": 1}}}), encoding="utf-8")
+    (old / "teachers.json").write_text(json.dumps({"teachers": {
+        "ostad_karimi": {"name": "استاد کریمی", "role": "teacher", "salt": "s", "password_hash": "h", "classes": ["PY101"]},
+        "t2": {"name": "مدرس دوم", "role": "teacher", "classes": []}}, "classes": {}}), encoding="utf-8")
+    state, teachers = legacy.read_folder(old)
+    async with h.app.unit(None, "import") as u:
+        assert await legacy.import_old(u, state, teachers) == {"chats": 1, "chats_known": 0, "staff": 2, "staff_known": 0}
+    async with h.app.unit(None, "import") as u:
+        assert await legacy.import_old(u, state, teachers) == {"chats": 0, "chats_known": 1, "staff": 0, "staff_known": 2}
+
+    # a teacher who used the old bot is recognised by Telegram, no invite needed
+    await h.send(777001, "/start", name="Karimi")
+    assert "استاد کریمی" in h.last(777001) and "مدرس" in h.last(777001)
+    # ADMIN_IDS still makes the admin an admin, even though the old bot knew them as a teacher
+    await h.send(ADMIN, "/start", name="Admin")
+    assert "مدیر" in h.last(ADMIN) and "ad:cls" in h.buttons(ADMIN)
+    # the old channel waits in the admin's to-do list until it gets a purpose
+    await h.press(ADMIN, "m:tasks")
+    gp = next(b for b in h.buttons(ADMIN) if b.startswith("gp:"))
+    await h.press(ADMIN, gp)
+    await h.press(ADMIN, f"gx:{gp[3:]}:announcements")
+    async with h.app.read() as s:
+        ch = (await s.execute(select(Chat).where(Chat.tg_chat_id == -100777))).scalar_one()
+        assert ch.purpose == "announcements" and ch.status == "linked"

@@ -5,7 +5,7 @@ from datetime import timedelta
 
 from sqlalchemy import select
 
-from ..db.models import (Attendance, ChangeRequest, Enrollment, Event, Explanation, Incident, Klass,
+from ..db.models import (Attendance, ChangeRequest, Chat, Enrollment, Event, Explanation, Incident, Klass,
                          Persona, Session, Student, Team, User, Verification)
 from ..services import access, audience, classes, personas, reports
 from ..services.catalog import (ADMIN, ATT_ICON, ATT_LABEL, CATEGORY_LABEL, DEPUTY, EVENTS, HEAD,
@@ -52,6 +52,9 @@ async def pending(s, me: User) -> list[tuple[str, str]]:
             if x.start_at + timedelta(minutes=x.duration_min) < now:
                 k = await s.get(Klass, x.class_id)
                 items.append((f"🕳 گزارش نشده: {k.title} ج{fa_num(x.seq or '')}"[:60], f"se:{x.id}"))
+    if access.can(me, "chats.manage"):
+        for c in (await s.execute(select(Chat).where(Chat.status == "pending").order_by(Chat.id).limit(10))).scalars():
+            items.append((f"🔗 تعیین کاربرد: {c.title}"[:60], f"gp:{c.id}"))
     if access.can(me, "incident.resolve"):
         ids = await access.visible_class_ids(s, me)
         q = select(Incident).where(Incident.status.in_(("disputed", "unverified")))

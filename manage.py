@@ -10,6 +10,7 @@
   python manage.py check-llm                             one short test call to each configured model role
   python manage.py check-telegram                        reach Telegram with BOT_TOKEN (and TELEGRAM_PROXY) and print the bot name
   python manage.py admin-invite                          invite link for the first admin (only while no admin has signed in)
+  python manage.py import-old <old bot data folder>      groups/channels and signed-in staff of the previous bot
 """
 from __future__ import annotations
 
@@ -25,7 +26,7 @@ from bot.app import App
 from bot.config import load_settings
 from bot.db.models import ImportBatch, Klass, User
 from bot.ingest import classes_csv
-from bot.services import importer, users
+from bot.services import importer, legacy, users
 from bot.services.catalog import ROLES, roles_label
 from bot.ui.fa import utcnow
 
@@ -60,6 +61,8 @@ async def main(argv: list[str]) -> int:
     sub.add_parser("check-llm")
     sub.add_parser("check-telegram")
     sub.add_parser("admin-invite")
+    a = sub.add_parser("import-old")
+    a.add_argument("folder")
     args = p.parse_args(argv)
     if args.cmd == "check-telegram":
         return await check_telegram()
@@ -124,6 +127,18 @@ async def main(argv: list[str]) -> int:
                     print("notifications were queued; they are sent when the bot runs.")
             elif not args.apply:
                 print("(preview only; add --apply to write)")
+        elif args.cmd == "import-old":
+            folder = Path(args.folder)
+            state, teachers = legacy.read_folder(folder)
+            if not state and not teachers:
+                print(f"old bot data: nothing found in {folder} (expected state.json / teachers.json)")
+                return 2
+            async with app.unit(None, "import") as u:
+                st = await legacy.import_old(u, state, teachers)
+            if st["chats"] or st["staff"]:
+                print(f"old bot data: {st['chats']} group/channel(s) and {st['staff']} staff account(s) brought over")
+            else:
+                print("old bot data: nothing new")
         elif args.cmd == "admin-invite":
             async with app.unit(None, "manage") as u:
                 admins = [x for x in (await u.s.execute(select(User).where(User.active.is_(True)))).scalars()

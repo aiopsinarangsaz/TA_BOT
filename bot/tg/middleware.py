@@ -34,6 +34,9 @@ class Inject(BaseMiddleware):
                 me = await self._bootstrap_admin(s, tg)
             if me is None:
                 return None
+            if tg.id in self.app.settings.admin_ids and ADMIN not in (me.roles or []):
+                me.roles = list(me.roles or []) + [ADMIN]  # ADMIN_IDS always wins, even for an existing account
+                await s.commit()
             if (tg.username or None) != me.tg_username:
                 me.tg_username = tg.username or None
                 await s.commit()
