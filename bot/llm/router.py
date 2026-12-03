@@ -31,6 +31,7 @@ class LLMUnavailable(LLMError):
 class Endpoint:
     p: Provider
     cooldown_until: float = 0.0
+    blocked: str = ""  # why the provider refused (403/401), shown instead of a rate-limit message
 
     def cool(self, secs: float) -> None:
         self.cooldown_until = time.monotonic() + secs
@@ -108,6 +109,10 @@ class LLMRouter:
             if soonest is None:
                 raise LLMUnavailable("هیچ مدل زبانی برای این کار تنظیم نشده یا همه در دسترس نیستند.")
             if soonest > deadline:
+                reasons = {ep.blocked for ep in pool if ep not in skip and ep.cooldown_until > now}
+                if reasons and "" not in reasons:
+                    raise LLMUnavailable("سرویس مدل دسترسی را رد کرد (" + "؛ ".join(sorted(reasons))[:200] + ")؛ "
+                                         "کلید یا آی‌پی/منطقه اینترنت (VPN) را بررسی کنید.")
                 raise LLMUnavailable("همه مدل‌ها موقتاً به سقف محدودیت خورده‌اند؛ چند دقیقه بعد دوباره تلاش کنید.")
             await asyncio.sleep(max(0.2, soonest - now) + 0.2)
 
@@ -134,10 +139,12 @@ class LLMRouter:
         if code == 429:
             ep.cool(self._retry_after(r))
         elif code in (401, 403):
+            why = f"HTTP {code}: " + (re.search(r'"message"\s*:\s*"([^"]{0,120})', body) or re.search(r"(.{0,80})", body)).group(1)
             for pool in self.by_role.values():
                 for e in pool:
                     if e.p.api_key == ep.p.api_key and e.p.base_url == ep.p.base_url:
                         e.cool(3600)
+                        e.blocked = why
         elif code == 404 or any(x in low for x in ("decommission", "model_not_found", "does not exist")):
             ep.cool(6 * 3600)
         elif code == 413 or any(x in low for x in ("too large", "context length", "reduce the length", "maximum context")):
@@ -165,6 +172,7 @@ class LLMRouter:
                 log.warning("%r transport error: %r", ep, e)
                 continue
             if r.status_code == 200:
+                ep.blocked = ""
                 return ep, r
             self._on_error(ep, r, skip)
             last = f"{ep!r} HTTP {r.status_code}"

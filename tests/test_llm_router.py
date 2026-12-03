@@ -90,3 +90,15 @@ async def test_provider_config_from_env(monkeypatch):
         ("g1", "t1", ("fast", "strong")), ("g2", "t1", ("fast", "strong")),
         ("g1", "t2", ("fast",)), ("g2", "t2", ("fast",)),
         ("g1", "v1", ("vision",)), ("g2", "v1", ("vision",))]
+
+
+async def test_region_block_is_reported_as_such_not_as_rate_limit():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(403, json={"error": {"message": "Access denied. Please check your network settings."}})
+
+    r = LLMRouter(settings(Provider("a", "https://m.test/v1", "k1", "m"), Provider("b", "https://m.test/v1", "k2", "m")),
+                  transport=httpx.MockTransport(handler))
+    with pytest.raises(LLMUnavailable) as e:
+        await r.chat([{"role": "user", "content": "x"}])
+    assert "Access denied" in str(e.value) and "VPN" in str(e.value) and "سقف" not in str(e.value)
+    await r.close()
