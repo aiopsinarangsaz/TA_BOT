@@ -154,6 +154,7 @@ async def main(argv: list[str]) -> int:
             if not app.llm_ready:
                 print("no model provider configured (LLM_PROVIDERS or GROQ_API_KEYS)")
                 return 2
+            failed = False
             for role in ("fast", "strong"):
                 if app.llm.has(role):
                     try:
@@ -162,6 +163,11 @@ async def main(argv: list[str]) -> int:
                         print(f"{role}: ok -> {out[:40]!r}")
                     except Exception as e:  # noqa: BLE001
                         print(f"{role}: FAILED {e}")
+                        failed = True
+            if failed:
+                found = await find_llm_route(app.settings)
+                if found:
+                    print(f"llm: ok via proxy={found}")
             for role in ("vision", "audio"):
                 print(f"{role}: {'configured' if app.llm.has(role) else 'not configured'}")
     finally:
@@ -193,6 +199,28 @@ async def _get_me(settings, proxy: str | None):
         return await asyncio.wait_for(bot.get_me(), timeout=25)
     finally:
         await bot.session.close()
+
+
+async def find_llm_route(settings) -> str | None:
+    """The model refused or was unreachable: try direct and the usual local proxy ports. Returns the working one."""
+    from dataclasses import replace
+
+    from bot.llm.router import LLMRouter
+    current = settings.llm_proxy
+    routes = [None] + [c for c in PROXY_CANDIDATES if _port_open(c)]
+    for route in routes:
+        if route == current:
+            continue
+        r = LLMRouter(replace(settings, llm_proxy=route, llm_max_wait=1))
+        try:
+            await r.chat([{"role": "user", "content": "Reply with the single word: ok"}], role="fast",
+                         max_tokens=20, temperature=0)
+            return route or "none"
+        except Exception:  # noqa: BLE001
+            continue
+        finally:
+            await r.close()
+    return None
 
 
 async def check_telegram() -> int:

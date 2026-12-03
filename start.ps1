@@ -271,7 +271,17 @@ if ($cfg["LLM_PROVIDERS"] -or $cfg["GROQ_API_KEYS"] -or $cfg["GROQ_API_KEY"]) {
     Step "Language model"
     $out = & $venvPy manage.py check-llm
     $out | ForEach-Object { Write-Host "    $_" }
-    if ("$out" -match "FAILED") { Warn "The model did not answer. The bot still runs; to change it: .\start.ps1 -Setup" }
+    $route = ""
+    foreach ($l in $out) { if ("$l" -match 'llm: ok via proxy=(\S+)') { $route = $Matches[1] } }
+    if ($route) {
+        $cfg = Read-EnvFile $envFile
+        if ($route -eq "none") { $cfg["LLM_PROXY"] = "" } else { $cfg["LLM_PROXY"] = $route }
+        Write-EnvFile $envFile $cfg
+        Ok "The model answers via $route; saved it in .env"
+    } elseif ("$out" -match "FAILED") {
+        Warn "The model did not answer from this network. The bot still runs, with simpler texts."
+        Warn "Groq refuses Iranian and some VPN addresses: change the VPN location, or run v2rayN too, then start again."
+    }
 }
 
 # ---------------------------------------------------------------- 8. admin
