@@ -6,6 +6,10 @@
 #                                  check Telegram. The old bot keeps running.
 #   bash setup_server.sh switch    stop the old bot, keep its folder as TA_Bot_old_<date>, move this
 #                                  folder to TA_Bot and start it with watchdog.sh. The cron line stays.
+#   bash setup_server.sh demo      run the demo academy as a second bot next to the real one
+#                                  (asks for that bot's token once; it needs its own bot from BotFather)
+#   bash setup_server.sh cron      add the watchdog line to crontab if it is not there
+#   bash setup_server.sh all       whatever is still missing of the above, in order
 #
 # Paths can be changed with OLD=... and VENV=... in front of the command.
 
@@ -182,8 +186,75 @@ switch() {
     echo "    kill \$(cat $OLD/bot.pid); mv $OLD ${OLD}_new; mv $backup $OLD; bash $OLD/watchdog.sh"
 }
 
+demo() {  # demo DIR
+    local dir="$1" tok main_tok
+    cd "$dir" || exit 1
+    say "demo bot"
+    if [ ! -f .env.demo ]; then
+        echo "    The demo runs as a second bot, so it needs its own token: in @BotFather send /newbot,"
+        echo "    pick a name, and paste the token here. Leave it empty to skip the demo for now."
+        if [ ! -t 0 ]; then
+            echo "    (no terminal to ask in, skipped)"
+            return 0
+        fi
+        read -r -s -p "    demo bot token: " tok
+        echo
+        tok="$(echo "$tok" | tr -d '[:space:]')"
+        if [ -z "$tok" ]; then
+            echo "    skipped"
+            return 0
+        fi
+        main_tok="$(env_value "$dir/.env" BOT_TOKEN)"
+        [[ "$tok" =~ ^[0-9]+:[A-Za-z0-9_-]+$ ]] || { echo "    that does not look like a bot token, skipped"; return 0; }
+        [ "$tok" != "$main_tok" ] || { echo "    this is the real bot's token; the demo needs another bot, skipped"; return 0; }
+        umask 077
+        printf 'BOT_TOKEN=%s\nDEMO_MODE=true\nDATA_DIR=data/demo\n' "$tok" > .env.demo
+        umask 022
+        echo "    .env.demo written"
+    else
+        echo "    .env.demo already there, kept"
+    fi
+    ( set -a; . ./.env.demo; set +a
+      export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
+      "$PY" manage.py demo && "$PY" manage.py check-telegram ) || echo "    !! demo setup had a problem, see above"
+}
+
+cron_line() {  # cron_line DIR
+    local dir="$1" line current
+    say "cron"
+    command -v crontab > /dev/null || { echo "    no crontab command; add the line in cPanel > Cron Jobs"; return 0; }
+    current="$(crontab -l 2> /dev/null)"
+    if echo "$current" | grep -v '^[[:space:]]*#' | grep -q "$dir/watchdog.sh"; then
+        echo "    already there:"
+        echo "$current" | grep "$dir/watchdog.sh" | sed 's/^/    /'
+        return 0
+    fi
+    line="*/5 * * * * /bin/bash $dir/watchdog.sh >> $dir/cron.log 2>&1"
+    { [ -n "$current" ] && echo "$current"; echo "$line"; } | crontab - && echo "    added: $line"
+}
+
+all() {
+    if [ "$NEW" != "$OLD" ] && [ -d "$NEW" ]; then
+        if ! { [ -f "$NEW/.env" ] && grep -q "^# written by setup_server.sh" "$NEW/.env"; }; then
+            prepare
+        fi
+        switch
+    fi
+    demo "$OLD"
+    cron_line "$OLD"
+    say "status"
+    bash "$OLD/watchdog.sh" | tee -a "$OLD/cron.log"
+    sleep 15
+    echo; echo "--- bot.log"; tail -n 5 "$OLD/bot.log"
+    [ -f "$OLD/demo.log" ] && { echo "--- demo.log"; tail -n 5 "$OLD/demo.log"; }
+    echo; ps aux | grep main.py | grep -v grep
+}
+
 case "${1:-}" in
     prepare) prepare ;;
     switch) switch ;;
-    *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+    demo) demo "$NEW" ;;
+    cron) cron_line "$NEW" ;;
+    all) all ;;
+    *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

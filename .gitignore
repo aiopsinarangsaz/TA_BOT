@@ -12,3 +12,8 @@ bot.log.1
 bot.pid
 cron.log
 .watchdog.lock
+demo.log
+demo.log.1
+demo.pid
+.env.demo
+*.pid.check

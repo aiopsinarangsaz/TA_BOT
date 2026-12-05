@@ -148,6 +148,18 @@ Groq)، دیتابیس را می‌سازد، گروه‌ها و کادر ربا
 `TA_Bot_old_<تاریخ>` تغییر نام می‌دهد، پوشه‌ی جدید را `TA_Bot` می‌کند و با `watchdog.sh` بالا می‌آورد. خط کرون
 عوض نمی‌شود. دستور برگشت به ربات قبلی را هم آخر کار چاپ می‌کند.
 
+همه با هم (هر مرحله‌ای که مانده: prepare، switch، دمو، خط کرون):
+
+```bash
+git -C ~/TA_Bot_new pull -q && bash ~/TA_Bot_new/setup_server.sh all
+```
+
+دمو کنار ربات اصلی به‌صورت یک ربات دوم اجرا می‌شود، چون هر توکن را فقط یک برنامه می‌تواند بخواند. پس برایش
+در BotFather یک ربات جدا بسازید (`/newbot`). `setup_server.sh demo` توکنش را یک بار می‌پرسد، در `.env.demo`
+می‌گذارد و آکادمی آزمایشی را در `data/demo` می‌سازد. از آن به بعد `watchdog.sh` هر دو را روشن نگه می‌دارد:
+لاگ دمو در `demo.log` و شماره‌ی پروسه‌اش در `demo.pid` است. `setup_server.sh cron` اگر خط کرون نباشد، آن را
+با فاصله‌ی پنج دقیقه اضافه می‌کند.
+
 دستورهای روزمره:
 
 ```bash
@@ -156,6 +168,8 @@ ps aux | grep main.py | grep -v grep          # روشن است؟
 kill $(cat ~/TA_Bot/bot.pid)                  # خاموش (کرون دوباره روشنش می‌کند)
 kill $(cat ~/TA_Bot/bot.pid) 2>/dev/null; sleep 10; ~/TA_Bot/watchdog.sh   # ری‌استارت
 tail -f ~/TA_Bot/cron.log                     # کرون کار می‌کند؟
+tail -f ~/TA_Bot/demo.log                     # لاگ دمو
+kill $(cat ~/TA_Bot/demo.pid)                 # ری‌استارت دمو (کرون یا watchdog.sh دوباره روشنش می‌کند)
 ```
 
 به‌روزرسانی: `cd ~/TA_Bot && git pull`، بعد ری‌استارت. اگر `requirements.txt` عوض شده بود قبلش

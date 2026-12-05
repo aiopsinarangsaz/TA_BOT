@@ -1,7 +1,8 @@
 #!/bin/bash
 # Starts the bot in the background if it is not running. Run it by hand or from cron:
 #   /bin/bash /home/sharptec/TA_Bot/watchdog.sh >> /home/sharptec/TA_Bot/cron.log 2>&1
-# The bot's output goes to bot.log, its process id to bot.pid.
+# The bot's output goes to bot.log, its process id to bot.pid. If .env.demo exists, a second bot runs
+# the demo academy with its own token: demo.log, demo.pid.
 # Python comes from $VENV (default: the cPanel virtualenv below), or from .venv in this folder.
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -26,33 +27,56 @@ if command -v flock > /dev/null; then
     flock -n 9 || exit 0
 fi
 
+# running_pid PIDFILE MODE: the pid in PIDFILE if that process is alive and is our bot of that MODE
 running_pid() {
-    local pid
-    pid="$(cat bot.pid 2> /dev/null)"
-    [ -n "$pid" ] && kill -0 "$pid" 2> /dev/null && tr '\0' ' ' < "/proc/$pid/cmdline" 2> /dev/null | grep -q "main.py" && echo "$pid"
+    local pid cmd
+    pid="$(cat "$1" 2> /dev/null)"
+    [ -n "$pid" ] && kill -0 "$pid" 2> /dev/null || return 0
+    cmd="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2> /dev/null)"
+    case "$2:$cmd" in
+        demo:*"main.py demo"*) echo "$pid" ;;
+        main:*"main.py demo"*) ;;
+        main:*main.py*) echo "$pid" ;;
+    esac
 }
 
-pid="$(running_pid)"
-if [ -n "$pid" ]; then
-    echo "$(date '+%F %T') running (pid $pid)"
-    exit 0
-fi
-
-# started by hand or by an older script without bot.pid? then don't start a second copy
-for p in $(pgrep -u "$(id -u)" -f "main.py" 2> /dev/null); do
-    if [ "$(readlink "/proc/$p/cwd" 2> /dev/null)" = "$DIR" ]; then
-        echo "$p" > bot.pid
-        echo "$(date '+%F %T') running (pid $p, found without bot.pid)"
-        exit 0
+# start_bot MODE PIDFILE LOGFILE
+start_bot() {
+    local mode="$1" pidfile="$2" log="$3" pid p cmd
+    pid="$(running_pid "$pidfile" "$mode")"
+    if [ -n "$pid" ]; then
+        echo "$(date '+%F %T') $mode running (pid $pid)"
+        return
     fi
-done
-
-# start a new bot.log when the old one gets big
-if [ -f bot.log ] && [ "$(wc -c < bot.log)" -gt 20000000 ]; then
-    mv -f bot.log bot.log.1
-fi
+    # started by hand or by an older script without a pid file? then don't start a second copy
+    for p in $(pgrep -u "$(id -u)" -f "main.py" 2> /dev/null); do
+        [ "$(readlink "/proc/$p/cwd" 2> /dev/null)" = "$DIR" ] || continue
+        echo "$p" > "$pidfile.check"
+        if [ -n "$(running_pid "$pidfile.check" "$mode")" ]; then
+            mv -f "$pidfile.check" "$pidfile"
+            echo "$(date '+%F %T') $mode running (pid $p, found without $pidfile)"
+            return
+        fi
+    done
+    rm -f "$pidfile.check"
+    # start a new log when the old one gets big
+    if [ -f "$log" ] && [ "$(wc -c < "$log")" -gt 20000000 ]; then
+        mv -f "$log" "$log.1"
+    fi
+    if [ "$mode" = demo ]; then
+        # demo: its own token and database from .env.demo, the rest from .env
+        ( set -a; . "$DIR/.env.demo"; set +a
+          nohup "$PY" main.py demo >> "$log" 2>&1 < /dev/null 9>&- & echo $! > "$pidfile" )
+    else
+        nohup "$PY" main.py >> "$log" 2>&1 < /dev/null 9>&- &
+        echo $! > "$pidfile"
+    fi
+    echo "$(date '+%F %T') $mode started (pid $(cat "$pidfile"))"
+}
 
 export PYTHONUNBUFFERED=1 PYTHONUTF8=1 PYTHONIOENCODING=utf-8
-nohup "$PY" main.py >> bot.log 2>&1 < /dev/null 9>&- &
-echo $! > bot.pid
-echo "$(date '+%F %T') started (pid $!)"
+start_bot main bot.pid bot.log
+# the demo bot runs next to the real one only when .env.demo exists (setup_server.sh demo writes it)
+if [ -f "$DIR/.env.demo" ]; then
+    start_bot demo demo.pid demo.log
+fi
