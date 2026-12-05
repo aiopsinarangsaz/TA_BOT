@@ -294,7 +294,7 @@ async def _persona_allowed(app, me: User, kind: str, entity_id: int) -> bool:
 
 @router.callback_query(F.data.startswith("pa:"))
 async def cb_analyze(call: CallbackQuery, app, me: User | None):
-    """Model analysis of a persona: facts come from the database; the model only summarises them."""
+    """Model-written analysis of a persona, based on the numbers from the database."""
     if not await _need(call, me):
         return
     _, kind, sid = call.data.split(":")

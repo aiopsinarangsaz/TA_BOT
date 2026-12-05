@@ -1,4 +1,4 @@
-"""Permissions and visibility. Every check runs on the server side against the database."""
+"""Who may do what, and which classes, students and people each user can see."""
 from __future__ import annotations
 
 from sqlalchemy import or_, select

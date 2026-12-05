@@ -1,7 +1,4 @@
-"""Personas: measured behaviour (from the database), rule-based tags, staff notes and an optional model-written summary.
-
-Numbers are always computed from records; the language model only writes the narrative on top of them.
-"""
+"""Personas: numbers from the database, a few rule-based tags, staff notes and an optional model summary."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta

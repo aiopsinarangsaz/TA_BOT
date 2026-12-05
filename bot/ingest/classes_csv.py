@@ -1,5 +1,5 @@
-"""Import classes from CSV/XLSX. Known headers are parsed directly; rows (or whole files) that cannot be read
-reliably are sent to the language model, and every result is validated again before it is shown or saved."""
+"""Reading class lists from CSV/XLSX. Known headers are parsed directly; rows or whole files that can't be
+read that way go to the model, and its output goes through the same validation."""
 from __future__ import annotations
 
 import csv

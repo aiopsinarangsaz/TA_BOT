@@ -1,5 +1,5 @@
-"""Demo academy for trying the bot: staff in every role, teams, classes of every kind, students and a history
-of sessions with the incidents the bot is built for. Only for a separate demo database (DEMO_MODE=true)."""
+"""Fake academy for trying the bot: staff in every role, teams, classes, students and some session history.
+Only used on a separate database with DEMO_MODE=true."""
 from __future__ import annotations
 
 import json

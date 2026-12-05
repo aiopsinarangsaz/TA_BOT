@@ -37,8 +37,7 @@ def parse_prefill(spec: str) -> dict[str, str]:
 async def present(target: CallbackQuery | Message, text: str, rows: Rows | None) -> None:
     """Show a screen: edit the menu message for callbacks, answer for messages.
 
-    A button pressed inside a group opens the screen in the person's private chat, so cards meant
-    for one person are never shown to a whole group.
+    Buttons pressed in a group open the screen in the person's private chat instead.
     """
     markup = kb_rows(rows)
     if isinstance(target, CallbackQuery):

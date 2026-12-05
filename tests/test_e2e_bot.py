@@ -348,7 +348,7 @@ async def test_assistant_opens_prefilled_form(tg):
     assert "اطلاع غیبت علی رضایی" in texts
     last = h.last(MENTOR)
     assert "علی رضایی" in last and "پایتون" in last, last
-    # only "absent/late" was missing in the slots? no: kind is set, so the next question is the optional note
+    # kind is already filled in, so the next question is the optional note
     assert "توضیح" in last or "بازبینی نهایی" in last, last
     if "wz:sk" in h.buttons(MENTOR):
         await h.press(MENTOR, "wz:sk")

@@ -1,4 +1,4 @@
-"""Read-only reporting over the central database (all numbers come from SQL, never from a model)."""
+"""Report queries (read-only)."""
 from __future__ import annotations
 
 import io

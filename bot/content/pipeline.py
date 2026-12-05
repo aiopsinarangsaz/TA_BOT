@@ -1,7 +1,6 @@
-"""Content pipeline: analyse (with the class history) -> compose a Telegram post -> review; and revise on request.
+"""Session content: analyse (with the class history) -> compose a post -> review, and revise on request.
 
-The post is Telegram HTML; it is passed through the HTML sanitizer before it is shown or sent, so only
-the allowed tags reach Telegram.
+Posts are Telegram HTML and go through ui.htmlfmt before they are shown or sent.
 """
 from __future__ import annotations
 

@@ -1,22 +1,17 @@
 <#
-  Set up and start the academy bot on Windows with one command.
+  Sets up and starts the bot on Windows.
 
-  From the repository folder:
       powershell -ExecutionPolicy Bypass -File .\start.ps1
 
-  Options:
-      -Setup     ask the settings questions again (token, admin id, proxy, language model)
-      -Update    git pull before starting
-      -NoStart   prepare everything, do not start the bot
-      -Test      also run the automated tests
-      -Demo      run on a separate demo academy (data\demo); real data is not touched. /demo switches roles
+  -Setup     ask the settings again (token, admin id, proxy, model)
+  -Update    git pull first
+  -NoStart   prepare only, don't start the bot
+  -Test      run the tests too
+  -Demo      separate demo academy in data\demo (real data untouched); /demo switches roles
 
-  If an old_bot folder (the previous bot's data folder) sits next to this script, its groups/channels and
-  the Telegram ids of staff who used it are brought over.
-
-  The first run creates .venv, installs the packages, asks for the settings and writes .env,
-  creates the database, checks the connection to Telegram and starts the bot.
-  Later runs only check and start.
+  First run creates .venv, installs packages, asks for the settings and writes .env, creates the
+  database, checks Telegram and starts the bot. Later runs just check and start. If an old_bot folder
+  (the previous bot's data folder) is next to this script, its groups/channels and staff are imported.
 #>
 param([switch]$Setup, [switch]$Update, [switch]$NoStart, [switch]$Test, [switch]$Demo)
 

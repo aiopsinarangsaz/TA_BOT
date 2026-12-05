@@ -1,4 +1,4 @@
-"""Staff-to-staff messages. The original text is always kept next to the rewritten one."""
+"""Messages between staff. The original text is kept next to the rewritten one."""
 from __future__ import annotations
 
 from ..db.models import Klass, StaffMessage, Student, User

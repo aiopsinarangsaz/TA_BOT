@@ -1,10 +1,7 @@
-"""Groups and channels: linking a chat to its purpose, and gathering reports written inside groups.
+"""Groups and channels: linking a chat to its purpose, and messages written inside groups.
 
-What the bot does with a group message depends on who wrote it:
-- a staff member with an account: the request goes to the assistant and the answer opens in their
-  private chat (nothing about it is shown to the group);
-- anyone else (a student, a parent): the message is recorded as an event on the class and passed to
-  the student's mentor (or the class mentors and head mentor) with buttons to act on it.
+Staff who address the bot in a group continue in private. For anyone else (student, parent) the message
+is logged on the class and passed to the student's mentor, or to the class mentors and head mentor.
 """
 from __future__ import annotations
 

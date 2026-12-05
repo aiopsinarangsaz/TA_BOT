@@ -1,9 +1,8 @@
-"""Step-by-step forms ("flows") with one consistent look.
+"""Step-by-step forms ("flows").
 
-Every task in the bot (cancel a session, report attendance, send a message, ...) is a Flow: a list of
-steps, a preview and a commit. The engine shows one question at a time with buttons, lets the user type
-to search or answer, go back, skip optional steps and cancel. Flows can start pre-filled (from a
-button on a card or from the natural-language assistant) and then only ask what is still missing.
+A flow is a list of steps, a preview and a commit. One question at a time with buttons; the user can
+also type to search, go back, skip optional steps or cancel. A flow can start pre-filled (from a card
+button or the assistant) and then only asks what's missing.
 """
 from __future__ import annotations
 

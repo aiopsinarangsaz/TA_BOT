@@ -1,4 +1,4 @@
-"""Dashboard and reports for managers, deputies and head mentors. Every number comes from SQL."""
+"""Dashboard and reports for managers, deputies and head mentors."""
 from __future__ import annotations
 
 from collections import Counter

@@ -1,7 +1,4 @@
-"""Timed work: reminders, asking teachers about session status, chasing unreported sessions, expiring
-verifications and explanations, day-before notices for first/last sessions, the daily digest and the
-nightly persona refresh. Every message goes through a unit of work, so it is logged with its event.
-"""
+"""Reminders and other timed jobs. tick() runs once a minute; JobMark keeps a job from running twice."""
 from __future__ import annotations
 
 import asyncio

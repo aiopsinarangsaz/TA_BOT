@@ -1,9 +1,7 @@
-"""Natural-language entry point: "tell the bot what you want" and it opens the right form, pre-filled.
+"""Free-text requests ("tell the bot what you want") turned into a pre-filled form.
 
-The language model only picks an intent and copies the words for each slot. Every slot is then
-resolved on the server against what this user is allowed to see (classes, students, staff), dates
-and times are parsed by the bot, and the regular form opens with what was understood. The user
-always sees the preview and confirms; nothing is written from a model answer alone.
+The model picks an intent and copies slot text from the sentence. Slots are matched here against the
+user's own scope, dates and times are parsed by ui.fa, and the normal form opens for the user to confirm.
 """
 from __future__ import annotations
 

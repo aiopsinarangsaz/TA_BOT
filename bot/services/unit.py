@@ -1,8 +1,6 @@
-"""Unit of work: one DB transaction that records events and queues notifications together.
+"""Unit of work: one transaction that writes a change, its events and the notifications to send.
 
-Nothing is sent to Telegram inside a unit. Notifications are written to the outbox table in the
-same transaction as the change, and the outbox worker delivers them after commit. That way every
-message the bot sends is linked to the event that caused it, and a failed send is visible.
+Nothing goes to Telegram from here; the outbox worker sends after commit.
 """
 from __future__ import annotations
 

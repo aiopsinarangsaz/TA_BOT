@@ -1,7 +1,7 @@
 # Architecture
 
-Telegram bot for academy staff (admin, deputy, head mentor, mentor, teacher). Python 3.11, aiogram 3,
-SQLAlchemy 2 (async, SQLite by default; any async SQLAlchemy URL works), any OpenAI-compatible model endpoint.
+Python 3.10+, aiogram 3, SQLAlchemy 2 async (SQLite by default, any async URL works) and any
+OpenAI-compatible model endpoint.
 
 ## Layers
 
@@ -16,19 +16,17 @@ outbox.py  → Telegram, after commit, status recorded per notification
 scheduler.py → services (reminders, timeouts, digests, personas), idempotent via JobMark
 ```
 
-The Telegram layer never changes data directly. Every change goes through a service function that runs
-inside `app.unit(actor_id, source)`.
+Handlers don't write to the database themselves. Every change is a service call inside
+`app.unit(actor_id, source)`.
 
 ## Unit of work, events and the outbox (`services/unit.py`, `outbox.py`)
 
 - `Unit.emit(type, summary, …)` writes an `Event` row. Event types are a closed list in `services/catalog.py`.
-- Events carry `chain_id` and `parent_id`. The first event of a story starts a chain; every follow-up
-  (verification asked, answer given, mismatch, explanation, resolution, makeup scheduled) joins it. A chain is
-  the full path from origin to outcome and is what the history screens and reports read.
-- `Unit.to_user / to_users / to_chats` queue `Notification` rows tied to the event. Nothing is sent inside the
-  transaction; the outbox worker delivers after commit and stores `sent`, `failed` (with the error) or
-  `no_account` (the person has not linked Telegram yet). Users who join later get a welcome summary of their
-  classes instead of a backlog.
+- Events carry `chain_id` and `parent_id`. The first event starts a chain and every follow-up (verification
+  asked, answer, mismatch, explanation, resolution, makeup) joins it. History screens and reports read chains.
+- `Unit.to_user / to_users / to_chats` queue `Notification` rows for the event. The outbox worker sends them
+  after commit and stores `sent`, `failed` (with the error) or `no_account` (person hasn't linked Telegram yet).
+  People who join later get a summary of their classes instead of the backlog.
 - Duplicate notifications to the same person for the same event are dropped inside a unit.
 
 ## Main tables (`db/models.py`)
@@ -58,22 +56,20 @@ announcements, management), `events`, `notifications`, `personas`, `content_post
 ## Wizard flows (`tg/wizard.py`, `tg/flows_ops.py`, `tg/flows_people.py`)
 
 A flow is a list of steps (pick class, pick session, pick student, choose, text, date, time, confirm). Each
-step offers only what the user may act on (`tg/options.py` + `services/access.py`). Flows can be opened
+step only offers what the user may act on (`tg/options.py` + `services/access.py`). Flows can start
 pre-filled from a button (`f:<flow>:k=v,…`, short keys in `tg/common.py`) or from the assistant. The last
-step is always a preview; the commit function calls one service.
+step is a preview, and the commit calls one service function.
 
 Group buttons open the form in the user's private chat (`private_state`), so nothing personal is typed in a
 group.
 
 ## Assistant (`tg/assistant.py`, `tg/handlers/assistant_h.py`)
 
-- The model gets the user's sentence, their allowed intents and a short context (their classes, today's
-  sessions) and returns one intent plus slot text copied from the sentence.
-- The server resolves slots against the user's own scope (fuzzy name matching for classes, students,
-  people); dates and times are parsed by `ui/fa.py`, not by the model. Unknown or out-of-scope names are
-  asked for in the form instead of guessed.
-- Without a model, a keyword scorer picks the intent. Either way the user lands in a pre-filled form and
-  must confirm.
+- The model gets the sentence, the intents this user is allowed and a bit of context (their classes, today's
+  sessions), and returns one intent plus slot text copied from the sentence.
+- Slots are resolved against the user's own scope with fuzzy name matching. Dates and times are parsed by
+  `ui/fa.py`, not the model. Names that don't match are asked in the form.
+- Without a model a keyword scorer picks the intent. Either way the user ends up in a pre-filled form.
 - Short queries that look like a name search (class, student, person) show results directly.
 - Voice messages are transcribed when an `audio` model role exists.
 
@@ -108,20 +104,19 @@ re-importing the same file changes nothing and sends nothing.
 
 ## Personas (`services/personas.py`)
 
-Numbers from the database (attendance, lateness, cancellations by origin, response times, notes) refreshed
-nightly; with a model, a short analysis is generated from those numbers only. Shown on cards and used as
-context for message rewriting and reports.
+Numbers from the database (attendance, lateness, cancellations by origin, response times, notes), refreshed
+nightly. With a model there is also a short written analysis based on those numbers. Used on cards and as
+context when rewriting messages.
 
 ## Permissions (`services/access.py`)
 
-`ACTIONS` maps an action to the roles that may perform it; scope (which classes and students) is computed from
-`class_staff`, `enrollments` and teams. Every callback re-checks permission and scope on the server, so a
-crafted button cannot reach data outside the user's scope (covered by
-`test_permissions_are_enforced_on_crafted_buttons`).
+`ACTIONS` maps an action to the roles allowed to do it. Scope (which classes and students) comes from
+`class_staff`, `enrollments` and teams. Callbacks check both again, so a hand-made callback can't reach
+anything outside the user's scope (`test_permissions_are_enforced_on_crafted_buttons`).
 
 ## Tests
 
 - `tests/conftest.py`: temporary SQLite database, `FakeLLM` that returns scripted JSON per task.
-- `tests/tgfake.py`: a fake Bot API session. Updates go through the real aiogram dispatcher with all routers,
-  middleware, FSM and the outbox; only the network is replaced.
-- None of the tests talk to Telegram or to a real model.
+- `tests/tgfake.py`: fake Bot API session. Updates go through the real dispatcher with all routers, middleware,
+  FSM and the outbox; only the network is fake.
+- Nothing talks to Telegram or a real model.

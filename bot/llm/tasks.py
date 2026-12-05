@@ -1,4 +1,4 @@
-"""Language-model tasks. Each returns validated plain data; the bot renders it (the model writes no HTML here)."""
+"""Model tasks. Each one returns plain, validated data; the bot does the rendering."""
 from __future__ import annotations
 
 import json

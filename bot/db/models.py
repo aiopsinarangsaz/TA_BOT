@@ -1,6 +1,6 @@
-"""Central database: every record the bot keeps, plus the event log that ties them together.
+"""Database models.
 
-All datetimes are stored as naive UTC. Dates (class start/end) are local calendar dates.
+Datetimes are naive UTC. Plain dates (class start/end) are local calendar dates.
 """
 from __future__ import annotations
 
