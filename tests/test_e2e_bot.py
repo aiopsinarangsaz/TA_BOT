@@ -338,8 +338,8 @@ async def test_assistant_opens_prefilled_form(tg):
     async with h.app.read() as s:
         nxt = (await s.execute(select(Session).where(Session.class_id == d["py"].id, Session.status == "scheduled",
                                                      Session.start_at > utcnow()).order_by(Session.start_at))).scalars().first()
-    day = local_now().date() + timedelta(days=(nxt.start_at.date() - utcnow().date()).days)
-    from bot.ui.fa import jdate
+    from bot.ui.fa import jdate, to_local
+    day = to_local(nxt.start_at).date()  # local date: near midnight UTC and Tehran differ by a day
     h.app.llm.responses["Pick exactly ONE intent"] = {
         "intent": "student_absence", "slots": {"student": "علی", "date": jdate(day, with_weekday=False)},
         "reply": "اطلاع غیبت علی رضایی برای جلسه بعد", "confidence": 0.9}
