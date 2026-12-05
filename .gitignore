@@ -7,3 +7,8 @@ __pycache__/
 .ruff_cache/
 .venv/
 venv/
+bot.log
+bot.log.1
+bot.pid
+cron.log
+.watchdog.lock

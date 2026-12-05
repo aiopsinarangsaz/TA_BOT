@@ -123,6 +123,49 @@ notepad .env
 3. ربات را به گروه‌ها و کانال اضافه کنید و کاربرد هر کدام را انتخاب کنید. فهرستشان در «گروه‌ها و کانال‌ها» است.
 4. «تنظیمات و وضعیت سیستم»: کانال اعلام کلاس‌های جدید، خواندن پیام‌های گروه و بقیه‌ی تنظیمات.
 
+## اجرا روی سرور (cPanel)
+
+ربات روی هاست در `~/TA_Bot` است و با venv خود cPanel (`~/virtualenv/bot_app/3.11`) اجرا می‌شود. `watchdog.sh`
+اگر ربات روشن نباشد روشنش می‌کند، خروجی را در `bot.log` و شماره‌ی پروسه را در `bot.pid` می‌نویسد. کرون هر
+چند دقیقه همین را صدا می‌زند:
+
+```bash
+/bin/bash /home/sharptec/TA_Bot/watchdog.sh >> /home/sharptec/TA_Bot/cron.log 2>&1
+```
+
+جایگزین کردن ربات قبلی، در Terminal خود cPanel:
+
+```bash
+cd ~
+git clone https://github.com/aiopsinarangsaz/TA_BOT.git TA_Bot_new
+bash ~/TA_Bot_new/setup_server.sh prepare
+bash ~/TA_Bot_new/setup_server.sh switch
+```
+
+`prepare` پکیج‌ها را در venv نصب می‌کند، `.env` را از روی `.env` ربات قبلی می‌سازد (توکن، آیدی مدیر، کلیدهای
+Groq)، دیتابیس را می‌سازد، گروه‌ها و کادر ربات قبلی را از `~/TA_Bot/data` می‌آورد و اتصال به تلگرام و مدل را
+امتحان می‌کند. ربات قبلی در این مدت روشن می‌ماند. `switch` ربات قبلی را می‌بندد، پوشه‌اش را به
+`TA_Bot_old_<تاریخ>` تغییر نام می‌دهد، پوشه‌ی جدید را `TA_Bot` می‌کند و با `watchdog.sh` بالا می‌آورد. خط کرون
+عوض نمی‌شود. دستور برگشت به ربات قبلی را هم آخر کار چاپ می‌کند.
+
+دستورهای روزمره:
+
+```bash
+tail -f ~/TA_Bot/bot.log                      # لاگ زنده
+ps aux | grep main.py | grep -v grep          # روشن است؟
+kill $(cat ~/TA_Bot/bot.pid)                  # خاموش (کرون دوباره روشنش می‌کند)
+kill $(cat ~/TA_Bot/bot.pid) 2>/dev/null; sleep 10; ~/TA_Bot/watchdog.sh   # ری‌استارت
+tail -f ~/TA_Bot/cron.log                     # کرون کار می‌کند؟
+```
+
+به‌روزرسانی: `cd ~/TA_Bot && git pull`، بعد ری‌استارت. اگر `requirements.txt` عوض شده بود قبلش
+`~/virtualenv/bot_app/3.11/bin/pip install -r requirements.txt`. برای کار دستی:
+`source ~/virtualenv/bot_app/3.11/bin/activate && cd ~/TA_Bot`.
+
+`.env` سرور در git نیست (`skip-worktree`)، پس `git pull` به آن دست نمی‌زند. برای عوض کردن توکن یا کلیدها
+از File Manager بازش کنید و ربات را ری‌استارت کنید. یک توکن را فقط یک جا می‌شود اجرا کرد، پس اگر همین توکن
+روی کامپیوتر هم روشن است آنجا ببندیدش.
+
 ## manage.py
 
 `python` در دستورهای زیر یعنی `.\.venv\Scripts\python.exe`.
