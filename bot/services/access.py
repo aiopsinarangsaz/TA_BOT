@@ -27,7 +27,7 @@ ACTIONS: dict[str, tuple[str, ...]] = {
     "session.report": (ADMIN, DEPUTY, TEACHER),
     "session.late": (ADMIN, DEPUTY, TEACHER),
     "session.reschedule": (ADMIN, DEPUTY, HEAD, TEACHER, MENTOR),
-    "session.makeup": (ADMIN, DEPUTY, HEAD, TEACHER, MENTOR),
+    "session.makeup": (ADMIN, DEPUTY, TEACHER),
     "attendance.record": (ADMIN, DEPUTY, TEACHER),
     "attendance.prenotify": (ADMIN, DEPUTY, HEAD, MENTOR),
     "message.send": (ADMIN, DEPUTY, HEAD, MENTOR, TEACHER),

@@ -69,8 +69,20 @@ async def _origin_options(ctx: Ctx, v: dict) -> list[tuple[str, str]]:
     return opts
 
 
-MAKEUP = [("➕ اضافه به انتهای دوره", "end"), ("📅 تعیین زمان مشخص", "set"), ("⏳ بعداً تعیین می‌شود", "later"),
-          ("🚫 جبرانی ندارد", "none")]
+MAKEUP = [("➕ اضافه به انتهای دوره", "end"), ("📅 تعیین زمان مشخص", "set"),
+          ("⏳ در پلتفرم تعیین می‌شود", "later"), ("🚫 جبرانی ندارد", "none")]
+# mentors and head mentors don't know the teacher's free time, so they can't pick a time or drop the make-up
+MENTOR_MAKEUP = ("end", "later")
+
+
+def _makeup_choices(me: User) -> list[tuple[str, str]]:
+    if me.has(ADMIN, DEPUTY, TEACHER):
+        return MAKEUP
+    return [o for o in MAKEUP if o[1] in MENTOR_MAKEUP]
+
+
+async def _makeup_options(ctx: Ctx, v: dict) -> list[tuple[str, str]]:
+    return _makeup_choices(ctx.me)
 
 
 async def cancel_preview(ctx: Ctx, v: dict) -> str:
@@ -81,7 +93,7 @@ async def cancel_preview(ctx: Ctx, v: dict) -> str:
         lines.append("🚫 دانشجو سر کلاس حاضر نشد (غیبت برای دانشجو ثبت و منتور در جریان قرار می‌گیرد).")
     if v.get("reason") not in (None, "-"):
         lines.append(f"📝 دلیل: {esc(v['reason'])}")
-    mk = {"end": "اضافه به انتهای دوره", "later": "بعداً", "none": "ندارد"}.get(v["makeup"])
+    mk = {"end": "اضافه به انتهای دوره", "later": "در پلتفرم تعیین می‌شود", "none": "ندارد"}.get(v["makeup"])
     if v["makeup"] == "set":
         mk = jdt(_when_dt(v, "mdate", "mtime"))
     lines.append(f"🔁 جبرانی: {mk}")
@@ -105,6 +117,9 @@ async def cancel_commit(ctx: Ctx, v: dict):
     async with ctx.app.unit(ctx.me.id) as u:
         sess = await u.s.get(Session, int(v["session"]))
         await _guard(u, ctx.me, sess.class_id, "session.cancel")
+        if v["makeup"] not in {o[1] for o in _makeup_choices(ctx.me)}:
+            raise DomainError("زمان جلسه جبرانی را مدرس یا مدیریت تعیین می‌کند. «اضافه به انتهای دوره» یا "
+                              "«در پلتفرم تعیین می‌شود» را انتخاب کنید.")
         reason = "" if v.get("reason") in (None, "-") else v["reason"]
         inc = await sessions.cancel_session(u, sess, v["origin"], reason, v["makeup"] if v["makeup"] != "set" else "later",
                                             makeup_at=_when_dt(v, "mdate", "mtime") if v["makeup"] == "set" else None,
@@ -122,7 +137,7 @@ register(Flow(
      Step("session", "pick", "کدام جلسه لغو می‌شود؟", "جلسه", O.sessions_for("cancelable")),
      Step("origin", "pick", "لغو از طرف چه کسی است؟", "منشأ", _origin_options),
      Step("reason", "text", "دلیل را کوتاه بنویسید یا یکی را انتخاب کنید (اختیاری):", "دلیل", optional=True, quick=REASONS),
-     Step("makeup", "pick", "جلسه جبرانی؟", "جبرانی", O.static(MAKEUP), auto_single=False),
+     Step("makeup", "pick", "جلسه جبرانی؟", "جبرانی", _makeup_options, auto_single=False),
      Step("mdate", "date", "📅 تاریخ جلسه جبرانی:", "تاریخ جبرانی", when=lambda v: v.get("makeup") == "set"),
      _time_step("mtime", "جبرانی", when=lambda v: v.get("makeup") == "set")],
     cancel_preview, cancel_commit, allowed=lambda u: access.can(u, "session.cancel")))
